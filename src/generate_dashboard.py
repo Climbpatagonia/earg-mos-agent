@@ -42,7 +42,7 @@ def main():
 
     plt.style.use("default")
     fig, ax = plt.subplots(figsize=(12, 5), dpi=150)
-    fig.patch.set_facecolor("#fff4c2")
+    fig.patch.set_facecolor("#fffaf0")
     ax.set_facecolor("#eef1f2")
 
     # Modelos crudos (líneas finas de referencia)
