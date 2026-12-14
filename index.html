@@ -24,7 +24,8 @@
     <div class="meta" id="status">Cargando datos del agente...</div>
 
     <!-- Imagen generada automáticamente por Python -->
-    <img src="pronostico.png" alt="Gráfico Pronóstico EARG" />
+    <img src="pronostico.png" alt="Pronóstico EARG y tendencia corregida a 72 horas" />
+    <p class="meta">Las curvas son pronósticos; las mediciones EARG no se modifican y se usan para calibrar el sesgo.</p>
 
     <div class="cards" id="ranking"></div>
 
@@ -32,7 +33,8 @@
       <thead>
         <tr>
           <th>Hora (RGA)</th>
-          <th>EARG Viento</th>
+          <th>EARG MOS</th>
+          <th>Tendencia</th>
           <th>EARG Ráfaga</th>
           <th>Dir</th>
           <th>ECMWF</th>
@@ -82,14 +84,23 @@
           rankDiv.replaceChildren(...cards);
         }
 
+        const calibration = data.trend_calibration || {};
+        const trendCard = document.createElement('div');
+        trendCard.className = 'card';
+        trendCard.textContent = calibration.status === 'bias_corrected'
+          ? `Tendencia corregida: promedio de modelos ajustado por sesgo frente a EARG (${calibration.samples} mediciones).`
+          : `Tendencia sin calibrar: promedio simple de modelos; corrección EARG pendiente (${calibration.samples || 0}/${calibration.required_samples || 48} mediciones).`;
+        rankDiv.append(trendCard);
+
         const tbody = document.getElementById('tbody');
-        const rows = data.forecast.slice(0, 36).map(row => {
+        const rows = data.forecast.slice(0, 72).map(row => {
           const h = new Date(row.time_utc).toLocaleString('es-AR', {
             timeZone: 'America/Argentina/Ushuaia', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
           });
           const cells = [
             h,
             `${row.wind_kn} kn`,
+            `${row.trend_wind_kn} kn`,
             `${row.gust_kn} kn`,
             `${row.dir_deg}°`,
             row.raw_models_wind_kn.ecmwf ?? '-',

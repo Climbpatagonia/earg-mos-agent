@@ -42,6 +42,8 @@ def main():
     )
 
     model_scores = {}
+    model_biases = {}
+    calibration_samples = 0
     mode = "warming_up_ensemble"
 
     # Si tenemos datos reales e historial, evaluamos y entrenamos
@@ -49,7 +51,10 @@ def main():
         df_real = pd.read_csv(REAL_FILE).dropna(subset=["wind_speed"])
         df_hist = pd.read_csv(HIST_FILE)
 
-        # Tomamos el pronóstico más reciente emitido antes de cada medición real
+        df_real["timestamp_utc"] = pd.to_datetime(df_real["timestamp_utc"], utc=True)
+        df_hist["run_time_utc"] = pd.to_datetime(df_hist["run_time_utc"], utc=True)
+        df_hist["valid_time_utc"] = pd.to_datetime(df_hist["valid_time_utc"], utc=True)
+        df_hist = df_hist[df_hist["run_time_utc"] <= df_hist["valid_time_utc"]]
         df_hist = df_hist.sort_values("run_time_utc").drop_duplicates(subset=["valid_time_utc"], keep="last")
         merged = pd.merge(
             df_real,
@@ -60,6 +65,17 @@ def main():
         )
         merged = add_cyclical_features(merged)
         merged = merged.dropna(subset=feature_cols[:3])
+
+        complete_wind_samples = merged.dropna(
+            subset=["wind_speed"] + [f"{m}_wind" for m in MODELS]
+        ).sort_values("timestamp_utc")
+        calibration = complete_wind_samples.tail(MIN_SAMPLES_TO_TRAIN)
+        calibration_samples = len(calibration)
+        if calibration_samples >= MIN_SAMPLES_TO_TRAIN:
+            model_biases = {
+                m: float((calibration[f"{m}_wind"] - calibration["wind_speed"]).mean())
+                for m in MODELS
+            }
 
         # Ranking de precisión de cada modelo global frente a la EARG
         for m in MODELS:
@@ -98,6 +114,14 @@ def main():
         df_latest["earg_predicted_wind_kn"] = np.round(df_latest[[f"{m}_wind" for m in MODELS]].mean(axis=1), 1)
         df_latest["earg_predicted_gust_kn"] = np.round(df_latest[[f"{m}_gust" for m in MODELS]].mean(axis=1), 1)
 
+    trend_model_cols = []
+    for m in MODELS:
+        trend_col = f"{m}_trend_wind_kn"
+        bias = model_biases.get(m, 0.0)
+        df_latest[trend_col] = (df_latest[f"{m}_wind"] - bias).clip(lower=0)
+        trend_model_cols.append(trend_col)
+    df_latest["trend_wind_kn"] = np.round(df_latest[trend_model_cols].mean(axis=1), 1)
+
     # Dirección circular promedio
     sin_mean = df_latest[[f"{m}_dir_sin" for m in MODELS]].mean(axis=1)
     cos_mean = df_latest[[f"{m}_dir_cos" for m in MODELS]].mean(axis=1)
@@ -109,6 +133,7 @@ def main():
         forecast_list.append({
             "time_utc": r["valid_time_utc"],
             "wind_kn": float(r["earg_predicted_wind_kn"]),
+            "trend_wind_kn": float(r["trend_wind_kn"]),
             "gust_kn": float(r["earg_predicted_gust_kn"]),
             "dir_deg": int(r["earg_predicted_dir_deg"]),
             "raw_models_wind_kn": {
@@ -123,6 +148,14 @@ def main():
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "agent_mode": mode,
         "model_accuracy_ranking": model_scores,
+        "trend_calibration": {
+            "status": "bias_corrected" if calibration_samples >= MIN_SAMPLES_TO_TRAIN else "warming_up",
+            "samples": calibration_samples,
+            "required_samples": MIN_SAMPLES_TO_TRAIN,
+            "model_bias_kn": {
+                m: round(model_biases[m], 2) for m in MODELS
+            } if calibration_samples >= MIN_SAMPLES_TO_TRAIN else {}
+        },
         "forecast": forecast_list
     }
 

@@ -28,8 +28,13 @@ def main():
     df["gfs"] = df["raw_models_wind_kn"].apply(lambda x: x.get("gfs"))
     df["icon"] = df["raw_models_wind_kn"].apply(lambda x: x.get("icon"))
 
-    # Tomar próximas 48 horas para que el gráfico sea legible
-    df_plot = df.head(48)
+    df_plot = df.head(72)
+    trend_calibration = data.get("trend_calibration", {})
+    trend_label = (
+        "Tendencia corregida (promedio)"
+        if trend_calibration.get("status") == "bias_corrected"
+        else "Tendencia (promedio sin calibrar)"
+    )
 
     plt.style.use("dark_background")
     fig, ax = plt.subplots(figsize=(12, 5), dpi=150)
@@ -39,8 +44,10 @@ def main():
     ax.plot(df_plot["time_local"], df_plot["gfs"], "--", color="#f72585", alpha=0.55, linewidth=1.2, label="GFS (crudo)")
     ax.plot(df_plot["time_local"], df_plot["icon"], "--", color="#b5179e", alpha=0.55, linewidth=1.2, label="ICON (crudo)")
 
+    ax.plot(df_plot["time_local"], df_plot["trend_wind_kn"], color="#ff9f1c", linewidth=2.5, linestyle="-.", label=trend_label)
+
     # Pronóstico corregido EARG (línea principal destacada + área de ráfagas)
-    ax.plot(df_plot["time_local"], df_plot["wind_kn"], color="#00f5d4", linewidth=2.8, label="EARG Corregido (Viento)")
+    ax.plot(df_plot["time_local"], df_plot["wind_kn"], color="#00f5d4", linewidth=2.8, label="Pronóstico EARG (MOS)")
     ax.fill_between(df_plot["time_local"], df_plot["wind_kn"], df_plot["gust_kn"], color="#fee440", alpha=0.18, label="Ráfagas estimadas")
     ax.plot(df_plot["time_local"], df_plot["gust_kn"], ":", color="#fee440", linewidth=1.4)
 
