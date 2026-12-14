@@ -1,1 +1,47 @@
 
+name: EARG MOS Weather Agent
+
+on:
+  schedule:
+    # Corre cada 30 minutos
+    - cron: '*/30 * * * *'
+  workflow_dispatch: # Permite ejecutarlo manualmente con un clic desde GitHub
+
+permissions:
+  contents: write
+
+jobs:
+  run-agent:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clonar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: 1. Capturar medición real desde EARG Proxy
+        run: python src/collect_real.py
+
+      - name: 2. Descargar modelos (cada 3 horas o si no existe archivo)
+        run: |
+          MINUTE=$(date -u +%M)
+          HOUR=$(date -u +%H)
+          if [ ! -f data/latest_models.csv ] || ([ $((10#$HOUR % 3)) -eq 0 ] && [ $((10#$MINUTE)) -lt 30 ]); then
+            python src/collect_models.py
+          fi
+
+      - name: 3. Evaluar modelos, entrenar agente y generar pronóstico
+        run: python src/train_and_predict.py
+
+      - name: Guardar datos y pronóstico en el repositorio
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "EARG Weather Agent"
+          git add data/
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update EARG data & MOS forecast" && git push)
