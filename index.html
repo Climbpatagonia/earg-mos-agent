@@ -165,9 +165,9 @@
               direction.className = 'direction';
               const arrow = document.createElement('span');
               arrow.className = 'wind-arrow';
-              arrow.textContent = '▼';
-              arrow.title = `Viento desde ${cardinalDirection(row.dir_deg)} (${row.dir_deg}°)`;
-              arrow.style.transform = `rotate(${(Number(row.dir_deg) + 180) % 360}deg)`;
+              arrow.textContent = '➤';
+              arrow.title = `Viento desde ${cardinalDirection(row.dir_deg)}; sopla hacia ${cardinalDirection(Number(row.dir_deg) + 180)}`;
+              arrow.style.transform = `rotate(${Number(row.dir_deg) + 90}deg)`;
               const label = document.createElement('span');
               label.textContent = cardinalDirection(row.dir_deg);
               direction.append(arrow, label);
