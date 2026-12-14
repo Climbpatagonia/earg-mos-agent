@@ -5,8 +5,14 @@ import requests
 import pandas as pd
 from datetime import datetime, timedelta, timezone
 
-PROXY_URL = "https://earg-weather-proxy.onrender.com/"
+PROXY_URL = "https://earg-weather-proxy.onrender.com/weather-view"
 DATA_FILE = "data/real_earg.csv"
+CARDINAL_DIRECTIONS = {
+    "N": 0, "NNE": 22.5, "NE": 45, "ENE": 67.5,
+    "E": 90, "ESE": 112.5, "SE": 135, "SSE": 157.5,
+    "S": 180, "SSO": 202.5, "SO": 225, "OSO": 247.5,
+    "O": 270, "ONO": 292.5, "NO": 315, "NNO": 337.5
+}
 
 def extract_metrics(payload):
     """Extrae viento, ráfaga, dirección, temp y presión de forma flexible."""
@@ -24,17 +30,30 @@ def extract_metrics(payload):
                 try:
                     # Limpia unidades si vienen como string (ej. "18.5 kt" o "12.3 °C")
                     if isinstance(v, str):
-                        num = "".join(ch for ch in v if ch.isdigit() or ch in ".-")
+                        normalized = v.replace(",", ".")
+                        num = "".join(ch for ch in normalized if ch.isdigit() or ch in ".-")
                         return float(num) if num else None
                     return float(v)
                 except (ValueError, TypeError):
                     continue
         return None
 
+    def find_direction():
+        for key, value in payload.items():
+            if "dir" not in key.lower():
+                continue
+            try:
+                return float(value)
+            except (ValueError, TypeError):
+                return CARDINAL_DIRECTIONS.get(str(value).strip().upper())
+        return None
+
+    wind_speed_kph = find_val(["wind_speed", "wind", "viento", "vel", "speed"])
+    wind_gust_kph = find_val(["gust", "rafaga", "ráfaga", "max"])
     return {
-        "wind_speed": find_val(["wind_speed", "wind", "viento", "vel", "speed"]),
-        "wind_gust": find_val(["gust", "rafaga", "ráfaga", "max"]),
-        "wind_dir": find_val(["dir", "direccion", "dirección", "deg", "rumbo"]),
+        "wind_speed": round(wind_speed_kph / 1.852, 1) if wind_speed_kph is not None else None,
+        "wind_gust": round(wind_gust_kph / 1.852, 1) if wind_gust_kph is not None else None,
+        "wind_dir": find_direction(),
         "temp": find_val(["temp", "temperatura"]),
         "pressure": find_val(["press", "presion", "presión", "baro", "hpa"])
     }
