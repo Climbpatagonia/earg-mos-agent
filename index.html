@@ -89,7 +89,9 @@
         trendCard.className = 'card';
         trendCard.textContent = calibration.status === 'bias_corrected'
           ? `Tendencia corregida: promedio de modelos ajustado por sesgo frente a EARG (${calibration.samples} mediciones).`
-          : `Tendencia sin calibrar: promedio simple de modelos; corrección EARG pendiente (${calibration.samples || 0}/${calibration.required_samples || 48} mediciones).`;
+          : calibration.status === 'provisional'
+            ? `Tendencia con corrección provisional basada en ${calibration.samples} medición(es); se estabiliza al llegar a ${calibration.required_samples} comparaciones.`
+            : `Tendencia sin calibrar: promedio simple de modelos; corrección EARG pendiente (0/${calibration.required_samples || 48} mediciones).`;
         rankDiv.append(trendCard);
 
         const tbody = document.getElementById('tbody');

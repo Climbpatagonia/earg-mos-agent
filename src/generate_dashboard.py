@@ -30,11 +30,15 @@ def main():
 
     df_plot = df.head(72)
     trend_calibration = data.get("trend_calibration", {})
-    trend_label = (
-        "Tendencia corregida (promedio)"
-        if trend_calibration.get("status") == "bias_corrected"
-        else "Tendencia (promedio sin calibrar)"
-    )
+    trend_status = trend_calibration.get("status")
+    if trend_status == "bias_corrected":
+        trend_label = "Tendencia corregida (promedio)"
+    elif trend_status == "provisional":
+        samples = trend_calibration.get("samples", 0)
+        unit = "muestra" if samples == 1 else "muestras"
+        trend_label = f"Tendencia provisional ({samples} {unit})"
+    else:
+        trend_label = "Tendencia (promedio sin calibrar)"
 
     plt.style.use("dark_background")
     fig, ax = plt.subplots(figsize=(12, 5), dpi=150)

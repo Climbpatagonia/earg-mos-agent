@@ -71,7 +71,7 @@ def main():
         ).sort_values("timestamp_utc")
         calibration = complete_wind_samples.tail(MIN_SAMPLES_TO_TRAIN)
         calibration_samples = len(calibration)
-        if calibration_samples >= MIN_SAMPLES_TO_TRAIN:
+        if calibration_samples:
             model_biases = {
                 m: float((calibration[f"{m}_wind"] - calibration["wind_speed"]).mean())
                 for m in MODELS
@@ -149,12 +149,16 @@ def main():
         "agent_mode": mode,
         "model_accuracy_ranking": model_scores,
         "trend_calibration": {
-            "status": "bias_corrected" if calibration_samples >= MIN_SAMPLES_TO_TRAIN else "warming_up",
+            "status": (
+                "bias_corrected" if calibration_samples >= MIN_SAMPLES_TO_TRAIN
+                else "provisional" if calibration_samples
+                else "warming_up"
+            ),
             "samples": calibration_samples,
             "required_samples": MIN_SAMPLES_TO_TRAIN,
             "model_bias_kn": {
                 m: round(model_biases[m], 2) for m in MODELS
-            } if calibration_samples >= MIN_SAMPLES_TO_TRAIN else {}
+            } if calibration_samples else {}
         },
         "forecast": forecast_list
     }
