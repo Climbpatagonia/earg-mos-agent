@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#dff4ff"/>
+  <circle cx="256" cy="256" r="178" fill="#fffbe6" stroke="#087ea4" stroke-width="28"/>
+  <path d="M256 128l55 128-55-18-55 18z" fill="#087ea4"/>
+  <path d="M256 384l-55-128 55 18 55-18z" fill="#c56a16"/>
+  <text x="256" y="292" text-anchor="middle" font-family="system-ui,sans-serif" font-size="72" font-weight="700" fill="#18324a">EARG</text>
+</svg>

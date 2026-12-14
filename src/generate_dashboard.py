@@ -40,32 +40,41 @@ def main():
     else:
         trend_label = "Tendencia (promedio sin calibrar)"
 
-    plt.style.use("dark_background")
+    plt.style.use("default")
     fig, ax = plt.subplots(figsize=(12, 5), dpi=150)
+    fig.patch.set_facecolor("#fffbe6")
+    ax.set_facecolor("#f4fbff")
 
     # Modelos crudos (líneas finas de referencia)
-    ax.plot(df_plot["time_local"], df_plot["ecmwf"], "--", color="#4cc9f0", alpha=0.55, linewidth=1.2, label="ECMWF (crudo)")
-    ax.plot(df_plot["time_local"], df_plot["gfs"], "--", color="#f72585", alpha=0.55, linewidth=1.2, label="GFS (crudo)")
-    ax.plot(df_plot["time_local"], df_plot["icon"], "--", color="#b5179e", alpha=0.55, linewidth=1.2, label="ICON (crudo)")
+    ax.plot(df_plot["time_local"], df_plot["ecmwf"], "--", color="#2878a7", alpha=0.65, linewidth=1.2, label="ECMWF (crudo)")
+    ax.plot(df_plot["time_local"], df_plot["gfs"], "--", color="#c94d7d", alpha=0.65, linewidth=1.2, label="GFS (crudo)")
+    ax.plot(df_plot["time_local"], df_plot["icon"], "--", color="#7a62a8", alpha=0.65, linewidth=1.2, label="ICON (crudo)")
 
-    ax.plot(df_plot["time_local"], df_plot["trend_wind_kn"], color="#ff9f1c", linewidth=2.5, linestyle="-.", label=trend_label)
+    ax.plot(df_plot["time_local"], df_plot["trend_wind_kn"], color="#c56a16", linewidth=2.5, linestyle="-.", label=trend_label)
 
     # Pronóstico corregido EARG (línea principal destacada + área de ráfagas)
-    ax.plot(df_plot["time_local"], df_plot["wind_kn"], color="#00f5d4", linewidth=2.8, label="Pronóstico EARG (MOS)")
-    ax.fill_between(df_plot["time_local"], df_plot["wind_kn"], df_plot["gust_kn"], color="#fee440", alpha=0.18, label="Ráfagas estimadas")
-    ax.plot(df_plot["time_local"], df_plot["gust_kn"], ":", color="#fee440", linewidth=1.4)
+    ax.plot(df_plot["time_local"], df_plot["wind_kn"], color="#087f77", linewidth=2.8, label="Pronóstico EARG (MOS)")
+    ax.fill_between(df_plot["time_local"], df_plot["wind_kn"], df_plot["gust_kn"], color="#f2c94c", alpha=0.22, label="Ráfagas estimadas")
+    ax.plot(df_plot["time_local"], df_plot["gust_kn"], ":", color="#b58b00", linewidth=1.4)
 
     # Formato de ejes
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%d/%m %Hh", tz=df_plot["time_local"].dt.tz))
     ax.xaxis.set_major_locator(mdates.HourLocator(interval=6))
     plt.xticks(rotation=30, ha="right", fontsize=9)
     ax.set_ylabel("Nudos (kn)", fontsize=11)
-    ax.grid(True, linestyle=":", alpha=0.25)
+    ax.grid(True, linestyle=":", alpha=0.35, color="#91b1c2")
+    ax.tick_params(colors="#18324a")
+    ax.spines["bottom"].set_color("#91b1c2")
+    ax.spines["top"].set_color("#91b1c2")
+    ax.spines["left"].set_color("#91b1c2")
+    ax.spines["right"].set_color("#91b1c2")
+    ax.yaxis.label.set_color("#18324a")
+    ax.xaxis.label.set_color("#18324a")
 
     modo = "IA Activa (MOS)" if data["agent_mode"] == "ml_mos_active" else "Calibrando (Ensamble inicial)"
     gen_local = pd.to_datetime(data["generated_at_utc"]).tz_convert("America/Argentina/Ushuaia").strftime("%d/%m/%Y %H:%M")
     ax.set_title(f"Pronóstico Hiperlocal EARG - Río Grande | Modo: {modo} | Act: {gen_local}", fontsize=12, pad=12)
-    ax.legend(loc="upper right", frameon=True, facecolor="#1a1a2e", fontsize=9)
+    ax.legend(loc="upper right", frameon=True, facecolor="#ffffff", edgecolor="#b9d7e8", fontsize=9)
 
     plt.tight_layout()
     plt.savefig(IMG_OUT)

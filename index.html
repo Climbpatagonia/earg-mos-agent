@@ -3,24 +3,49 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#dff4ff" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
   <title>Pronóstico EARG en vivo - Río Grande</title>
   <style>
-    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 16px; }
+    :root {
+      color-scheme: light;
+      --ink: #18324a;
+      --muted: #5d7387;
+      --line: #b9d7e8;
+      --accent: #087ea4;
+      --card: rgba(255, 255, 255, 0.72);
+    }
+    body { font-family: system-ui, sans-serif; background: #e4f3fb; color: var(--ink); margin: 0; padding: 16px; }
     .container { max-width: 1000px; margin: auto; }
-    h1 { font-size: 1.4rem; margin-bottom: 4px; color: #38bdf8; }
-    .meta { font-size: 0.9rem; color: #94a3b8; margin-bottom: 16px; }
-    img { width: 100%; border-radius: 10px; border: 1px solid #1e293b; background: #1e293b; }
+    .header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    h1 { font-size: 1.4rem; margin-bottom: 4px; color: #075985; }
+    .meta { font-size: 0.9rem; color: var(--muted); margin-bottom: 16px; }
+    #installButton { display: none; border: 0; border-radius: 999px; background: #087ea4; color: white; padding: 10px 16px; font-weight: 700; cursor: pointer; }
+    img { width: 100%; border-radius: 10px; border: 1px solid var(--line); background: #fffbe6; box-shadow: 0 4px 18px rgba(71, 112, 137, 0.10); }
     .cards { display: flex; gap: 12px; flex-wrap: wrap; margin: 16px 0; }
-    .card { background: #1e293b; padding: 12px 16px; border-radius: 8px; flex: 1; min-width: 180px; }
+    .card { background: var(--card); border: 1px solid var(--line); padding: 12px 16px; border-radius: 8px; flex: 1; min-width: 180px; }
     table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.9rem; }
-    th, td { padding: 8px; text-align: center; border-bottom: 1px solid #1e293b; }
-    th { background: #1e293b; color: #38bdf8; }
-    .hi { font-weight: bold; color: #2dd4bf; }
+    th, td { padding: 8px; text-align: center; border-bottom: 1px solid var(--line); }
+    th { background: #d3edf8; color: #075985; }
+    .hi { font-weight: bold; color: #087f77; }
+    .direction { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 54px; }
+    .wind-arrow { display: inline-block; font-size: 1.15rem; line-height: 1; color: #087ea4; }
+    @media (max-width: 700px) {
+      body { padding: 10px; }
+      .header { align-items: flex-start; }
+      h1 { font-size: 1.15rem; }
+      table { display: block; overflow-x: auto; white-space: nowrap; }
+    }
   </style>
 </head>
 <body>
   <div class="container">
-    <h1>Pronóstico Personalizado EARG — Río Grande</h1>
+    <div class="header">
+      <h1>Pronóstico Personalizado EARG — Río Grande</h1>
+      <button id="installButton" type="button">Instalar app</button>
+    </div>
     <div class="meta" id="status">Cargando datos del agente...</div>
 
     <!-- Imagen generada automáticamente por Python -->
@@ -47,6 +72,27 @@
   </div>
 
   <script>
+    function cardinalDirection(degrees) {
+      const normalized = ((Number(degrees) % 360) + 360) % 360;
+      const points = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+      return points[Math.round(normalized / 45) % 8];
+    }
+
+    let installPrompt = null;
+    const installButton = document.getElementById('installButton');
+    window.addEventListener('beforeinstallprompt', event => {
+      event.preventDefault();
+      installPrompt = event;
+      installButton.style.display = 'inline-block';
+    });
+    installButton.addEventListener('click', async () => {
+      if (!installPrompt) return;
+      installPrompt.prompt();
+      await installPrompt.userChoice;
+      installPrompt = null;
+      installButton.style.display = 'none';
+    });
+
     async function loadForecast() {
       const status = document.getElementById('status');
       try {
@@ -104,7 +150,7 @@
             `${row.wind_kn} kn`,
             `${row.trend_wind_kn} kn`,
             `${row.gust_kn} kn`,
-            `${row.dir_deg}°`,
+            null,
             row.raw_models_wind_kn.ecmwf ?? '-',
             row.raw_models_wind_kn.gfs ?? '-',
             row.raw_models_wind_kn.icon ?? '-'
@@ -113,7 +159,20 @@
           cells.forEach((value, index) => {
             const td = document.createElement('td');
             if (index === 1) td.className = 'hi';
-            td.textContent = value;
+            if (index === 4) {
+              const direction = document.createElement('span');
+              direction.className = 'direction';
+              const arrow = document.createElement('span');
+              arrow.className = 'wind-arrow';
+              arrow.textContent = '↑';
+              arrow.style.transform = `rotate(${row.dir_deg}deg)`;
+              const label = document.createElement('span');
+              label.textContent = cardinalDirection(row.dir_deg);
+              direction.append(arrow, label);
+              td.append(direction);
+            } else {
+              td.textContent = value;
+            }
             tr.append(td);
           });
           return tr;
@@ -125,6 +184,10 @@
     }
 
     loadForecast();
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js'));
+    }
   </script>
 </body>
 </html>
