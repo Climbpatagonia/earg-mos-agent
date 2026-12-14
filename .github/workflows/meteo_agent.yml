@@ -44,7 +44,7 @@ jobs:
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "EARG Weather Agent"
-          git add data/ docs/
+          git add data/ index.html pronostico.json pronostico.png
           git diff --quiet && git diff --staged --quiet || (git commit -m "Update EARG data, MOS forecast & chart" && git push)
 
      

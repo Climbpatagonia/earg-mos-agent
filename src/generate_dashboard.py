@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 
 JSON_IN = "data/pronostico_personalizado.json"
-DOCS_DIR = "docs"
+DOCS_DIR = "."
 IMG_OUT = os.path.join(DOCS_DIR, "pronostico.png")
 JSON_OUT = os.path.join(DOCS_DIR, "pronostico.json")
 
