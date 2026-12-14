@@ -34,7 +34,8 @@ jobs:
           HOUR=$(date -u +%H)
           if [ ! -f data/latest_models.csv ] || ([ $((10#$HOUR % 3)) -eq 0 ] && [ $((10#$MINUTE)) -lt 30 ]); then
             python src/collect_models.py
-         - name: 3. Evaluar modelos, entrenar agente y generar pronóstico
+          fi
+      - name: 3. Evaluar modelos, entrenar agente y generar pronóstico
         run: |
           python src/train_and_predict.py
           python src/generate_dashboard.py

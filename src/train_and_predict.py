@@ -16,7 +16,7 @@ MODELS = ["ecmwf_ifs025", "gfs_seamless", "icon_seamless"]
 MIN_SAMPLES_TO_TRAIN = 48  # Mínimo de horas reales vs pronosticadas para activar ML
 
 def add_cyclical_features(df):
-    dt = pd.to_datetime(df["valid_time_utc"])
+    dt = pd.to_datetime(df["valid_time_utc"], utc=True)
     df["hour_sin"] = np.sin(2 * np.pi * dt.dt.hour / 24.0)
     df["hour_cos"] = np.cos(2 * np.pi * dt.dt.hour / 24.0)
     for m in MODELS:
@@ -57,7 +57,9 @@ def main():
             left_on="timestamp_utc",
             right_on="valid_time_utc",
             how="inner"
-        ).dropna(subset=feature_cols[:3])
+        )
+        merged = add_cyclical_features(merged)
+        merged = merged.dropna(subset=feature_cols[:3])
 
         # Ranking de precisión de cada modelo global frente a la EARG
         for m in MODELS:
@@ -74,7 +76,6 @@ def main():
         # Entrenamiento de Machine Learning si hay suficientes muestras
         train_df = merged.dropna(subset=feature_cols + ["wind_speed"])
         if len(train_df) >= MIN_SAMPLES_TO_TRAIN:
-            train_df = add_cyclical_features(train_df)
             X_train = train_df[feature_cols]
             X_pred = df_latest[feature_cols].fillna(df_latest[feature_cols].mean())
 

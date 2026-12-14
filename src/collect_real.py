@@ -3,7 +3,7 @@ import os
 import json
 import requests
 import pandas as pd
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 PROXY_URL = "https://earg-weather-proxy.onrender.com/"
 DATA_FILE = "data/real_earg.csv"
@@ -47,9 +47,11 @@ def main():
 
     metrics = extract_metrics(raw)
     now_utc = datetime.now(timezone.utc)
-    # Redondeamos al bloque de 30 min más cercano para facilitar el cruce con modelos
-    minute_block = 0 if now_utc.minute < 30 else 30
-    aligned_ts = now_utc.replace(minute=minute_block, second=0, microsecond=0).isoformat()
+    # Los modelos entregan datos horarios; alinear cada medición a la hora más cercana.
+    aligned_hour = now_utc.replace(minute=0, second=0, microsecond=0)
+    if now_utc.minute >= 30:
+        aligned_hour += timedelta(hours=1)
+    aligned_ts = aligned_hour.isoformat()
 
     row = {
         "timestamp_utc": aligned_ts,

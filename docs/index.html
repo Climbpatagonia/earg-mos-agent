@@ -45,38 +45,73 @@
   </div>
 
   <script>
-    fetch('pronostico.json?t=' + Date.now())
-      .then(r => r.json())
-      .then(data => {
+    async function loadForecast() {
+      const status = document.getElementById('status');
+      try {
+        const response = await fetch('pronostico.json', { cache: 'no-store' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        if (!Array.isArray(data.forecast)) throw new Error('Formato de pronóstico inválido');
+
         const dtGen = new Date(data.generated_at_utc).toLocaleString('es-AR', { timeZone: 'America/Argentina/Ushuaia' });
-        document.getElementById('status').textContent = `Modo: ${data.agent_mode} | Actualizado: ${dtGen} (hora RGA)`;
+        const modes = {
+          ml_mos_active: 'IA activa (MOS)',
+          warming_up_ensemble: 'Calibrando (ensamble inicial)'
+        };
+        status.textContent = `Modo: ${modes[data.agent_mode] || data.agent_mode} | Actualizado: ${dtGen} (hora RGA)`;
 
         const rankDiv = document.getElementById('ranking');
         const scores = data.model_accuracy_ranking || {};
         if (Object.keys(scores).length === 0) {
-          rankDiv.innerHTML = '<div class="card">Recolectando primeras muestras reales vs modelos...</div>';
+          const card = document.createElement('div');
+          card.className = 'card';
+          card.textContent = 'Recolectando primeras muestras reales vs modelos...';
+          rankDiv.replaceChildren(card);
         } else {
+          const cards = [];
           for (const [mod, info] of Object.entries(scores)) {
-            rankDiv.innerHTML += `<div class="card"><strong>${mod.toUpperCase()}</strong><br>Error medio: ${info.mae_kn} kn<br>Sesgo: ${info.bias_kn > 0 ? '+' : ''}${info.bias_kn} kn (${info.samples}h)</div>`;
+            const card = document.createElement('div');
+            card.className = 'card';
+            const title = document.createElement('strong');
+            title.textContent = mod.toUpperCase();
+            card.append(title, document.createElement('br'));
+            card.append(`Error medio: ${info.mae_kn} kn`, document.createElement('br'));
+            card.append(`Sesgo: ${info.bias_kn > 0 ? '+' : ''}${info.bias_kn} kn (${info.samples}h)`);
+            cards.push(card);
           }
+          rankDiv.replaceChildren(...cards);
         }
 
         const tbody = document.getElementById('tbody');
-        data.forecast.slice(0, 36).forEach(row => {
+        const rows = data.forecast.slice(0, 36).map(row => {
           const h = new Date(row.time_utc).toLocaleString('es-AR', {
             timeZone: 'America/Argentina/Ushuaia', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
           });
-          tbody.innerHTML += `<tr>
-            <td>${h}</td>
-            <td class="hi">${row.wind_kn} kn</td>
-            <td>${row.gust_kn} kn</td>
-            <td>${row.dir_deg}°</td>
-            <td>${row.raw_models_wind_kn.ecmwf ?? '-'}</td>
-            <td>${row.raw_models_wind_kn.gfs ?? '-'}</td>
-            <td>${row.raw_models_wind_kn.icon ?? '-'}</td>
-          </tr>`;
+          const cells = [
+            h,
+            `${row.wind_kn} kn`,
+            `${row.gust_kn} kn`,
+            `${row.dir_deg}°`,
+            row.raw_models_wind_kn.ecmwf ?? '-',
+            row.raw_models_wind_kn.gfs ?? '-',
+            row.raw_models_wind_kn.icon ?? '-'
+          ];
+          const tr = document.createElement('tr');
+          cells.forEach((value, index) => {
+            const td = document.createElement('td');
+            if (index === 1) td.className = 'hi';
+            td.textContent = value;
+            tr.append(td);
+          });
+          return tr;
         });
-      });
+        tbody.replaceChildren(...rows);
+      } catch (error) {
+        status.textContent = `No se pudieron cargar los datos del agente: ${error.message}`;
+      }
+    }
+
+    loadForecast();
   </script>
 </body>
 </html>
