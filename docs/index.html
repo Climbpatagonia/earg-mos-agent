@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pronóstico EARG - Río Grande</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 16px; }
+    .container { max-width: 1000px; margin: auto; }
+    h1 { font-size: 1.4rem; margin-bottom: 4px; color: #38bdf8; }
+    .meta { font-size: 0.9rem; color: #94a3b8; margin-bottom: 16px; }
+    img { width: 100%; border-radius: 10px; border: 1px solid #1e293b; background: #1e293b; }
+    .cards { display: flex; gap: 12px; flex-wrap: wrap; margin: 16px 0; }
+    .card { background: #1e293b; padding: 12px 16px; border-radius: 8px; flex: 1; min-width: 180px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.9rem; }
+    th, td { padding: 8px; text-align: center; border-bottom: 1px solid #1e293b; }
+    th { background: #1e293b; color: #38bdf8; }
+    .hi { font-weight: bold; color: #2dd4bf; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Pronóstico Personalizado EARG — Río Grande</h1>
+    <div class="meta" id="status">Cargando datos del agente...</div>
+
+    <!-- Imagen generada automáticamente por Python -->
+    <img src="pronostico.png" alt="Gráfico Pronóstico EARG" />
+
+    <div class="cards" id="ranking"></div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Hora (RGA)</th>
+          <th>EARG Viento</th>
+          <th>EARG Ráfaga</th>
+          <th>Dir</th>
+          <th>ECMWF</th>
+          <th>GFS</th>
+          <th>ICON</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+
+  <script>
+    fetch('pronostico.json?t=' + Date.now())
+      .then(r => r.json())
+      .then(data => {
+        const dtGen = new Date(data.generated_at_utc).toLocaleString('es-AR', { timeZone: 'America/Argentina/Ushuaia' });
+        document.getElementById('status').textContent = `Modo: ${data.agent_mode} | Actualizado: ${dtGen} (hora RGA)`;
+
+        const rankDiv = document.getElementById('ranking');
+        const scores = data.model_accuracy_ranking || {};
+        if (Object.keys(scores).length === 0) {
+          rankDiv.innerHTML = '<div class="card">Recolectando primeras muestras reales vs modelos...</div>';
+        } else {
+          for (const [mod, info] of Object.entries(scores)) {
+            rankDiv.innerHTML += `<div class="card"><strong>${mod.toUpperCase()}</strong><br>Error medio: ${info.mae_kn} kn<br>Sesgo: ${info.bias_kn > 0 ? '+' : ''}${info.bias_kn} kn (${info.samples}h)</div>`;
+          }
+        }
+
+        const tbody = document.getElementById('tbody');
+        data.forecast.slice(0, 36).forEach(row => {
+          const h = new Date(row.time_utc).toLocaleString('es-AR', {
+            timeZone: 'America/Argentina/Ushuaia', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
+          });
+          tbody.innerHTML += `<tr>
+            <td>${h}</td>
+            <td class="hi">${row.wind_kn} kn</td>
+            <td>${row.gust_kn} kn</td>
+            <td>${row.dir_deg}°</td>
+            <td>${row.raw_models_wind_kn.ecmwf ?? '-'}</td>
+            <td>${row.raw_models_wind_kn.gfs ?? '-'}</td>
+            <td>${row.raw_models_wind_kn.icon ?? '-'}</td>
+          </tr>`;
+        });
+      });
+  </script>
+</body>
+</html>
