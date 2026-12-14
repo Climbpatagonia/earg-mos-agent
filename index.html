@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#dff4ff" />
+  <meta name="theme-color" content="#fff4c2" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icon-192.png" />
@@ -15,23 +15,24 @@
       --muted: #5d7387;
       --line: #b9d7e8;
       --accent: #087ea4;
-      --card: rgba(255, 255, 255, 0.72);
+      --card: #fff8d6;
     }
-    body { font-family: system-ui, sans-serif; background: #e4f3fb; color: var(--ink); margin: 0; padding: 16px; }
+    body { font-family: system-ui, sans-serif; background: #fff4c2; color: var(--ink); margin: 0; padding: 16px; }
     .container { max-width: 1000px; margin: auto; }
     .header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     h1 { font-size: 1.4rem; margin-bottom: 4px; color: #075985; }
     .meta { font-size: 0.9rem; color: var(--muted); margin-bottom: 16px; }
     #installButton { display: none; border: 0; border-radius: 999px; background: #087ea4; color: white; padding: 10px 16px; font-weight: 700; cursor: pointer; }
-    img { width: 100%; border-radius: 10px; border: 1px solid var(--line); background: #fffbe6; box-shadow: 0 4px 18px rgba(71, 112, 137, 0.10); }
+    img { width: 100%; border-radius: 10px; border: 1px solid #aebcbf; background: #eef1f2; box-shadow: 0 4px 18px rgba(112, 102, 61, 0.12); }
     .cards { display: flex; gap: 12px; flex-wrap: wrap; margin: 16px 0; }
     .card { background: var(--card); border: 1px solid var(--line); padding: 12px 16px; border-radius: 8px; flex: 1; min-width: 180px; }
     table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.9rem; }
     th, td { padding: 8px; text-align: center; border-bottom: 1px solid var(--line); }
-    th { background: #d3edf8; color: #075985; }
+    th { background: #ffeaa6; color: #075985; }
+    tbody tr:nth-child(even) { background: rgba(255, 248, 214, 0.72); }
     .hi { font-weight: bold; color: #087f77; }
     .direction { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 54px; }
-    .wind-arrow { display: inline-block; font-size: 1.15rem; line-height: 1; color: #087ea4; }
+    .wind-arrow { display: inline-block; font-size: 1.15rem; line-height: 1; color: #087ea4; transform-origin: center; }
     @media (max-width: 700px) {
       body { padding: 10px; }
       .header { align-items: flex-start; }
@@ -49,7 +50,7 @@
     <div class="meta" id="status">Cargando datos del agente...</div>
 
     <!-- Imagen generada automáticamente por Python -->
-    <img src="pronostico.png" alt="Pronóstico EARG y tendencia corregida a 72 horas" />
+    <img src="pronostico.png?v=20261214" alt="Pronóstico EARG y tendencia corregida a 72 horas" />
     <p class="meta">Las curvas son pronósticos; las mediciones EARG no se modifican y se usan para calibrar el sesgo.</p>
 
     <div class="cards" id="ranking"></div>
@@ -164,8 +165,9 @@
               direction.className = 'direction';
               const arrow = document.createElement('span');
               arrow.className = 'wind-arrow';
-              arrow.textContent = '↑';
-              arrow.style.transform = `rotate(${row.dir_deg}deg)`;
+              arrow.textContent = '▼';
+              arrow.title = `Viento desde ${cardinalDirection(row.dir_deg)} (${row.dir_deg}°)`;
+              arrow.style.transform = `rotate(${(Number(row.dir_deg) + 180) % 360}deg)`;
               const label = document.createElement('span');
               label.textContent = cardinalDirection(row.dir_deg);
               direction.append(arrow, label);

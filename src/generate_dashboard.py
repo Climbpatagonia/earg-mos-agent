@@ -42,8 +42,8 @@ def main():
 
     plt.style.use("default")
     fig, ax = plt.subplots(figsize=(12, 5), dpi=150)
-    fig.patch.set_facecolor("#fffbe6")
-    ax.set_facecolor("#f4fbff")
+    fig.patch.set_facecolor("#fff4c2")
+    ax.set_facecolor("#eef1f2")
 
     # Modelos crudos (líneas finas de referencia)
     ax.plot(df_plot["time_local"], df_plot["ecmwf"], "--", color="#2878a7", alpha=0.65, linewidth=1.2, label="ECMWF (crudo)")
