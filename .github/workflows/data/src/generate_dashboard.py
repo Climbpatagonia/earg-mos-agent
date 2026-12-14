@@ -1,0 +1,65 @@
+import os
+import json
+import shutil
+import pandas as pd
+import matplotlib.pyplot as plt
+import matplotlib.dates as mdates
+
+JSON_IN = "data/pronostico_personalizado.json"
+DOCS_DIR = "docs"
+IMG_OUT = os.path.join(DOCS_DIR, "pronostico.png")
+JSON_OUT = os.path.join(DOCS_DIR, "pronostico.json")
+
+def main():
+    if not os.path.exists(JSON_IN):
+        print("No existe pronostico_personalizado.json todavía.")
+        return
+
+    os.makedirs(DOCS_DIR, exist_ok=True)
+    shutil.copyfile(JSON_IN, JSON_OUT)
+
+    with open(JSON_IN, "r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    df = pd.DataFrame(data["forecast"])
+    # Convertir UTC a hora local de Río Grande (UTC-3)
+    df["time_local"] = pd.to_datetime(df["time_utc"]).dt.tz_convert("America/Argentina/Ushuaia")
+    df["ecmwf"] = df["raw_models_wind_kn"].apply(lambda x: x.get("ecmwf"))
+    df["gfs"] = df["raw_models_wind_kn"].apply(lambda x: x.get("gfs"))
+    df["icon"] = df["raw_models_wind_kn"].apply(lambda x: x.get("icon"))
+
+    # Tomar próximas 48 horas para que el gráfico sea legible
+    df_plot = df.head(48)
+
+    plt.style.use("dark_background")
+    fig, ax = plt.subplots(figsize=(12, 5), dpi=150)
+
+    # Modelos crudos (líneas finas de referencia)
+    ax.plot(df_plot["time_local"], df_plot["ecmwf"], "--", color="#4cc9f0", alpha=0.55, linewidth=1.2, label="ECMWF (crudo)")
+    ax.plot(df_plot["time_local"], df_plot["gfs"], "--", color="#f72585", alpha=0.55, linewidth=1.2, label="GFS (crudo)")
+    ax.plot(df_plot["time_local"], df_plot["icon"], "--", color="#b5179e", alpha=0.55, linewidth=1.2, label="ICON (crudo)")
+
+    # Pronóstico corregido EARG (línea principal destacada + área de ráfagas)
+    ax.plot(df_plot["time_local"], df_plot["wind_kn"], color="#00f5d4", linewidth=2.8, label="EARG Corregido (Viento)")
+    ax.fill_between(df_plot["time_local"], df_plot["wind_kn"], df_plot["gust_kn"], color="#fee440", alpha=0.18, label="Ráfagas estimadas")
+    ax.plot(df_plot["time_local"], df_plot["gust_kn"], ":", color="#fee440", linewidth=1.4)
+
+    # Formato de ejes
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%d/%m %Hh", tz=df_plot["time_local"].dt.tz))
+    ax.xaxis.set_major_locator(mdates.HourLocator(interval=6))
+    plt.xticks(rotation=30, ha="right", fontsize=9)
+    ax.set_ylabel("Nudos (kn)", fontsize=11)
+    ax.grid(True, linestyle=":", alpha=0.25)
+
+    modo = "IA Activa (MOS)" if data["agent_mode"] == "ml_mos_active" else "Calibrando (Ensamble inicial)"
+    gen_local = pd.to_datetime(data["generated_at_utc"]).tz_convert("America/Argentina/Ushuaia").strftime("%d/%m/%Y %H:%M")
+    ax.set_title(f"Pronóstico Hiperlocal EARG - Río Grande | Modo: {modo} | Act: {gen_local}", fontsize=12, pad=12)
+    ax.legend(loc="upper right", frameon=True, facecolor="#1a1a2e", fontsize=9)
+
+    plt.tight_layout()
+    plt.savefig(IMG_OUT)
+    plt.close()
+    print(f"Imagen generada en {IMG_OUT}")
+
+if __name__ == "__main__":
+    main()
