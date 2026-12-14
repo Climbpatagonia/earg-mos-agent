@@ -34,14 +34,16 @@ jobs:
           HOUR=$(date -u +%H)
           if [ ! -f data/latest_models.csv ] || ([ $((10#$HOUR % 3)) -eq 0 ] && [ $((10#$MINUTE)) -lt 30 ]); then
             python src/collect_models.py
-          fi
+         - name: 3. Evaluar modelos, entrenar agente y generar pronóstico
+        run: |
+          python src/train_and_predict.py
+          python src/generate_dashboard.py
 
-      - name: 3. Evaluar modelos, entrenar agente y generar pronóstico
-        run: python src/train_and_predict.py
-
-      - name: Guardar datos y pronóstico en el repositorio
+      - name: Guardar datos y dashboard en el repositorio
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "EARG Weather Agent"
-          git add data/
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Update EARG data & MOS forecast" && git push)
+          git add data/ docs/
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update EARG data, MOS forecast & chart" && git push)
+
+     
