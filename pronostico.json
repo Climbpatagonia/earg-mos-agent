@@ -1,6 +1,6 @@
 {
   "station": "EARG - Río Grande (-53.772, -67.702)",
-  "generated_at_utc": "2026-12-15T14:53:59.137692+00:00",
+  "generated_at_utc": "2026-12-16T07:16:46.056117+00:00",
   "agent_mode": "warming_up_ensemble",
   "model_accuracy_ranking": {
     "ecmwf_ifs025": {
