@@ -60,10 +60,10 @@
       <thead>
         <tr>
           <th>Hora (RGA)</th>
+          <th>Dirección</th>
           <th>EARG MOS</th>
           <th>Tendencia</th>
           <th>EARG Ráfaga</th>
-          <th>Dir</th>
           <th>ECMWF 0,25°</th>
           <th>GFS</th>
           <th>ICON</th>
@@ -104,7 +104,9 @@
         const data = await response.json();
         if (!Array.isArray(data.forecast)) throw new Error('Formato de pronóstico inválido');
 
-        const dtGen = new Date(data.generated_at_utc).toLocaleString('es-AR', { timeZone: 'America/Argentina/Ushuaia' });
+        const dtGen = new Date(data.generated_at_utc).toLocaleString('es-AR', {
+          timeZone: 'America/Argentina/Ushuaia', hourCycle: 'h23'
+        });
         const modes = {
           ml_mos_active: 'IA activa (MOS)',
           warming_up_ensemble: 'Calibrando (ensamble inicial)'
@@ -157,14 +159,15 @@
         const tbody = document.getElementById('tbody');
         const rows = data.forecast.slice(0, 72).map(row => {
           const h = new Date(row.time_utc).toLocaleString('es-AR', {
-            timeZone: 'America/Argentina/Ushuaia', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
+            timeZone: 'America/Argentina/Ushuaia', day: '2-digit', month: '2-digit',
+            hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
           });
           const cells = [
             h,
+            null,
             `${row.wind_kn} kn`,
             `${row.trend_wind_kn} kn`,
             `${row.gust_kn} kn`,
-            null,
             row.raw_models_wind_kn.ecmwf ?? '-',
             row.raw_models_wind_kn.gfs ?? '-',
             row.raw_models_wind_kn.icon ?? '-',
@@ -173,8 +176,8 @@
           const tr = document.createElement('tr');
           cells.forEach((value, index) => {
             const td = document.createElement('td');
-            if (index === 1) td.className = 'hi';
-            if (index === 4) {
+            if (index === 2) td.className = 'hi';
+            if (index === 1) {
               const direction = document.createElement('span');
               direction.className = 'direction';
               const arrow = document.createElement('span');

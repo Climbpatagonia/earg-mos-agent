@@ -1,4 +1,4 @@
-const CACHE = 'earg-rga-v5';
+const CACHE = 'earg-rga-v6';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {
