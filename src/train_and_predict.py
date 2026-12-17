@@ -41,7 +41,10 @@ def main():
         ["hour_sin", "hour_cos"]
     )
 
-    model_scores = {}
+    model_scores = {
+        m: {"mae_kn": None, "bias_kn": None, "samples": 0}
+        for m in MODELS
+    }
     model_biases = {}
     calibration_samples = 0
     mode = "warming_up_ensemble"

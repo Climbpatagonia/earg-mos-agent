@@ -132,8 +132,13 @@
             const title = document.createElement('strong');
             title.textContent = modelNames[mod] || mod.toUpperCase();
             card.append(title, document.createElement('br'));
-            card.append(`Error medio: ${info.mae_kn} kn`, document.createElement('br'));
-            card.append(`Sesgo: ${info.bias_kn > 0 ? '+' : ''}${info.bias_kn} kn (${info.samples}h)`);
+            if (info.samples > 0) {
+              card.append(`Error medio: ${info.mae_kn} kn`, document.createElement('br'));
+              card.append(`Sesgo: ${info.bias_kn > 0 ? '+' : ''}${info.bias_kn} kn (${info.samples}h)`);
+            } else {
+              card.append('Error medio: pendiente', document.createElement('br'));
+              card.append('Sesgo: pendiente (sin comparaciones EARG)');
+            }
             cards.push(card);
           }
           rankDiv.replaceChildren(...cards);
