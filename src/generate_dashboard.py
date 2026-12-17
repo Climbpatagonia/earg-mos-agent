@@ -27,6 +27,7 @@ def main():
     df["ecmwf"] = df["raw_models_wind_kn"].apply(lambda x: x.get("ecmwf"))
     df["gfs"] = df["raw_models_wind_kn"].apply(lambda x: x.get("gfs"))
     df["icon"] = df["raw_models_wind_kn"].apply(lambda x: x.get("icon"))
+    df["ifs_hres"] = df["raw_models_wind_kn"].apply(lambda x: x.get("ifs_hres"))
 
     df_plot = df.head(72)
     trend_calibration = data.get("trend_calibration", {})
@@ -46,9 +47,10 @@ def main():
     ax.set_facecolor("#eef1f2")
 
     # Modelos crudos (líneas finas de referencia)
-    ax.plot(df_plot["time_local"], df_plot["ecmwf"], "--", color="#2878a7", alpha=0.65, linewidth=1.2, label="ECMWF (crudo)")
+    ax.plot(df_plot["time_local"], df_plot["ecmwf"], "--", color="#2878a7", alpha=0.65, linewidth=1.2, label="ECMWF 0,25° (crudo)")
     ax.plot(df_plot["time_local"], df_plot["gfs"], "--", color="#c94d7d", alpha=0.65, linewidth=1.2, label="GFS (crudo)")
     ax.plot(df_plot["time_local"], df_plot["icon"], "--", color="#7a62a8", alpha=0.65, linewidth=1.2, label="ICON (crudo)")
+    ax.plot(df_plot["time_local"], df_plot["ifs_hres"], "--", color="#438b4a", alpha=0.75, linewidth=1.2, label="IFS-HRES 9 km (crudo)")
 
     ax.plot(df_plot["time_local"], df_plot["trend_wind_kn"], color="#c56a16", linewidth=2.5, linestyle="-.", label=trend_label)
 

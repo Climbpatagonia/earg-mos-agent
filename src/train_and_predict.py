@@ -12,7 +12,7 @@ HIST_FILE = "data/forecasts_history.csv"
 LATEST_FILE = "data/latest_models.csv"
 OUTPUT_JSON = "data/pronostico_personalizado.json"
 
-MODELS = ["ecmwf_ifs025", "gfs_seamless", "icon_seamless"]
+MODELS = ["ecmwf_ifs025", "gfs_seamless", "icon_seamless", "ecmwf_ifs"]
 MIN_SAMPLES_TO_TRAIN = 48  # Mínimo de horas reales vs pronosticadas para activar ML
 
 def add_cyclical_features(df):
@@ -139,7 +139,8 @@ def main():
             "raw_models_wind_kn": {
                 "ecmwf": r["ecmwf_ifs025_wind"],
                 "gfs": r["gfs_seamless_wind"],
-                "icon": r["icon_seamless_wind"]
+                "icon": r["icon_seamless_wind"],
+                "ifs_hres": r["ecmwf_ifs_wind"]
             }
         })
 

@@ -9,8 +9,8 @@ LON = -67.702
 FORECAST_FILE = "data/forecasts_history.csv"
 LATEST_FILE = "data/latest_models.csv"
 
-# Modelos equivalentes a Windguru / Windy
-MODELS = ["ecmwf_ifs025", "gfs_seamless", "icon_seamless"]
+# ECMWF IFS 9 km (HRES) is kept separate from the 0.25° open-data model.
+MODELS = ["ecmwf_ifs025", "gfs_seamless", "icon_seamless", "ecmwf_ifs"]
 
 def fetch_open_meteo():
     url = "https://api.open-meteo.com/v1/forecast"

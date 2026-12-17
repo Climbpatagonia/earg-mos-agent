@@ -32,7 +32,7 @@ jobs:
         run: |
           MINUTE=$(date -u +%M)
           HOUR=$(date -u +%H)
-          if [ ! -f data/latest_models.csv ] || ([ $((10#$HOUR % 3)) -eq 0 ] && [ $((10#$MINUTE)) -lt 30 ]); then
+          if [ ! -f data/latest_models.csv ] || ! grep -q '^run_time_utc,.*ecmwf_ifs_wind' data/latest_models.csv || ([ $((10#$HOUR % 3)) -eq 0 ] && [ $((10#$MINUTE)) -lt 30 ]); then
             python src/collect_models.py
           fi
       - name: 3. Evaluar modelos, entrenar agente y generar pronóstico

@@ -50,8 +50,9 @@
     <div class="meta" id="status">Cargando datos del agente...</div>
 
     <!-- Imagen generada automáticamente por Python -->
-    <img src="pronostico.png?v=20261214" alt="Pronóstico EARG y tendencia corregida a 72 horas" />
-    <p class="meta">Las curvas son pronósticos; las mediciones EARG no se modifican y se usan para calibrar el sesgo.</p>
+    <img src="pronostico.png?v=20261217-ifs-hres" alt="Pronóstico EARG, tendencia corregida y modelos a 72 horas" />
+    <p class="meta">EARG MOS es el pronóstico local para Río Grande: cuando reúne suficientes observaciones EARG comparables, el modelo MOS aprende sus correcciones; mientras se calibra, muestra el promedio de los modelos. Las mediciones reales no se modifican.</p>
+    <p class="meta">Tendencia es el promedio de los modelos corregido por su sesgo frente a EARG (provisional hasta 48 comparaciones); no es la evolución del viento ni una medición. Datos de modelos vía <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>.</p>
 
     <div class="cards" id="ranking"></div>
 
@@ -63,9 +64,10 @@
           <th>Tendencia</th>
           <th>EARG Ráfaga</th>
           <th>Dir</th>
-          <th>ECMWF</th>
+          <th>ECMWF 0,25°</th>
           <th>GFS</th>
           <th>ICON</th>
+          <th>IFS-HRES 9 km</th>
         </tr>
       </thead>
       <tbody id="tbody"></tbody>
@@ -118,11 +120,17 @@
           rankDiv.replaceChildren(card);
         } else {
           const cards = [];
+          const modelNames = {
+            ecmwf_ifs025: 'ECMWF 0,25°',
+            ecmwf_ifs: 'IFS-HRES 9 km',
+            gfs_seamless: 'GFS',
+            icon_seamless: 'ICON'
+          };
           for (const [mod, info] of Object.entries(scores)) {
             const card = document.createElement('div');
             card.className = 'card';
             const title = document.createElement('strong');
-            title.textContent = mod.toUpperCase();
+            title.textContent = modelNames[mod] || mod.toUpperCase();
             card.append(title, document.createElement('br'));
             card.append(`Error medio: ${info.mae_kn} kn`, document.createElement('br'));
             card.append(`Sesgo: ${info.bias_kn > 0 ? '+' : ''}${info.bias_kn} kn (${info.samples}h)`);
@@ -154,7 +162,8 @@
             null,
             row.raw_models_wind_kn.ecmwf ?? '-',
             row.raw_models_wind_kn.gfs ?? '-',
-            row.raw_models_wind_kn.icon ?? '-'
+            row.raw_models_wind_kn.icon ?? '-',
+            row.raw_models_wind_kn.ifs_hres ?? '-'
           ];
           const tr = document.createElement('tr');
           cells.forEach((value, index) => {
