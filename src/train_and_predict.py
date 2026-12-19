@@ -67,18 +67,21 @@ def main():
             how="inner"
         )
         merged = add_cyclical_features(merged)
-        merged = merged.dropna(subset=feature_cols[:3])
 
-        complete_wind_samples = merged.dropna(
-            subset=["wind_speed"] + [f"{m}_wind" for m in MODELS]
-        ).sort_values("timestamp_utc")
-        calibration = complete_wind_samples.tail(MIN_SAMPLES_TO_TRAIN)
+        model_wind_cols = [f"{m}_wind" for m in MODELS]
+        comparable_samples = merged[
+            merged[model_wind_cols].notna().any(axis=1)
+        ].sort_values("timestamp_utc")
+        calibration = comparable_samples.tail(MIN_SAMPLES_TO_TRAIN)
         calibration_samples = len(calibration)
         if calibration_samples:
-            model_biases = {
-                m: float((calibration[f"{m}_wind"] - calibration["wind_speed"]).mean())
-                for m in MODELS
-            }
+            # Count aligned EARG timestamps; estimate each model's bias from its available pairs.
+            for m in MODELS:
+                valid = calibration.dropna(subset=[f"{m}_wind", "wind_speed"])
+                if not valid.empty:
+                    model_biases[m] = float(
+                        (valid[f"{m}_wind"] - valid["wind_speed"]).mean()
+                    )
 
         # Ranking de precisión de cada modelo global frente a la EARG
         for m in MODELS:
