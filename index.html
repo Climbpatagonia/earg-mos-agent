@@ -61,6 +61,7 @@
         <tr>
           <th>Hora (RGA)</th>
           <th>Dirección</th>
+          <th>Desvío direccional vs EARG real</th>
           <th>EARG MOS</th>
           <th>Tendencia</th>
           <th>EARG Ráfaga</th>
@@ -72,6 +73,7 @@
       </thead>
       <tbody id="tbody"></tbody>
     </table>
+    <p class="meta">El desvío compara la dirección del pronóstico con la medición EARG de esa misma hora; los grados positivos indican una diferencia en sentido horario. Solo aparece cuando hay una medición real disponible.</p>
   </div>
 
   <script>
@@ -162,9 +164,34 @@
             timeZone: 'America/Argentina/Ushuaia', day: '2-digit', month: '2-digit',
             hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
           });
+          const directionErrors = row.model_direction_deviations_deg || {};
+          const modelNames = {
+            ecmwf: 'ECMWF',
+            gfs: 'GFS',
+            icon: 'ICON',
+            ifs_hres: 'HRES'
+          };
+          const formatDeviation = value => {
+            if (value == null || !Number.isFinite(Number(value))) return null;
+            const degrees = Number(value);
+            return `${degrees > 0 ? '+' : ''}${degrees}°`;
+          };
+          const comparison = row.observed_dir_deg == null
+            ? 'Sin medición EARG'
+            : [
+                `Real ${cardinalDirection(row.observed_dir_deg)} ${row.observed_dir_deg}°`,
+                `MOS ${formatDeviation(row.direction_deviation_deg) ?? '—'}`,
+                ...Object.entries(modelNames)
+                  .map(([model, name]) => {
+                    const deviation = formatDeviation(directionErrors[model]);
+                    return deviation == null ? null : `${name} ${deviation}`;
+                  })
+                  .filter(Boolean)
+              ].join(' · ');
           const cells = [
             h,
             null,
+            comparison,
             `${row.wind_kn} kn`,
             `${row.trend_wind_kn} kn`,
             `${row.gust_kn} kn`,
@@ -176,7 +203,7 @@
           const tr = document.createElement('tr');
           cells.forEach((value, index) => {
             const td = document.createElement('td');
-            if (index === 2) td.className = 'hi';
+            if (index === 3) td.className = 'hi';
             if (index === 1) {
               const direction = document.createElement('span');
               direction.className = 'direction';
