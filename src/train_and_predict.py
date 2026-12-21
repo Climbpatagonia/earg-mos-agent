@@ -25,6 +25,11 @@ def add_cyclical_features(df):
         df[f"{m}_dir_cos"] = np.cos(rad)
     return df
 
+def circular_direction_difference(forecast_deg, observed_deg):
+    if pd.isna(forecast_deg) or pd.isna(observed_deg):
+        return None
+    return round(float((float(forecast_deg) - float(observed_deg) + 180) % 360 - 180), 1)
+
 def main():
     if not os.path.exists(LATEST_FILE):
         print("Aún no hay pronósticos descargados.")
@@ -133,15 +138,44 @@ def main():
     cos_mean = df_latest[[f"{m}_dir_cos" for m in MODELS]].mean(axis=1)
     df_latest["earg_predicted_dir_deg"] = np.round((np.rad2deg(np.arctan2(sin_mean, cos_mean)) + 360) % 360).astype(int)
 
+    observed_directions = {}
+    if os.path.exists(REAL_FILE):
+        df_observations = pd.read_csv(REAL_FILE)
+        if {"timestamp_utc", "wind_dir"}.issubset(df_observations.columns):
+            df_observations["timestamp_utc"] = pd.to_datetime(
+                df_observations["timestamp_utc"], utc=True, errors="coerce"
+            )
+            df_observations["wind_dir"] = pd.to_numeric(
+                df_observations["wind_dir"], errors="coerce"
+            )
+            df_observations = df_observations.dropna(subset=["timestamp_utc", "wind_dir"])
+            observed_directions = df_observations.set_index("timestamp_utc")["wind_dir"].to_dict()
+
     # Exportar JSON limpio para consumir desde cualquier app o web
     forecast_list = []
     for _, r in df_latest.iterrows():
+        valid_time = pd.to_datetime(r["valid_time_utc"], utc=True)
+        observed_dir = observed_directions.get(valid_time)
+        model_directions = {
+            "ecmwf": r["ecmwf_ifs025_dir"],
+            "gfs": r["gfs_seamless_dir"],
+            "icon": r["icon_seamless_dir"],
+            "ifs_hres": r["ecmwf_ifs_dir"]
+        }
         forecast_list.append({
             "time_utc": r["valid_time_utc"],
             "wind_kn": float(r["earg_predicted_wind_kn"]),
             "trend_wind_kn": float(r["trend_wind_kn"]),
             "gust_kn": float(r["earg_predicted_gust_kn"]),
             "dir_deg": int(r["earg_predicted_dir_deg"]),
+            "observed_dir_deg": round(float(observed_dir), 1) if observed_dir is not None else None,
+            "direction_deviation_deg": circular_direction_difference(
+                r["earg_predicted_dir_deg"], observed_dir
+            ),
+            "model_direction_deviations_deg": {
+                model: circular_direction_difference(direction, observed_dir)
+                for model, direction in model_directions.items()
+            },
             "raw_models_wind_kn": {
                 "ecmwf": r["ecmwf_ifs025_wind"],
                 "gfs": r["gfs_seamless_wind"],
