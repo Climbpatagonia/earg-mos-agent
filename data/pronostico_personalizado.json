@@ -1,38 +1,38 @@
 {
   "station": "EARG - Río Grande (-53.772, -67.702)",
-  "generated_at_utc": "2026-12-25T16:44:24.256630+00:00",
+  "generated_at_utc": "2026-12-25T21:48:22.124127+00:00",
   "agent_mode": "warming_up_ensemble",
   "model_accuracy_ranking": {
     "ecmwf_ifs025": {
-      "mae_kn": 3.19,
-      "bias_kn": -1.98,
-      "samples": 23
+      "mae_kn": 3.21,
+      "bias_kn": -2.05,
+      "samples": 24
     },
     "gfs_seamless": {
-      "mae_kn": 3.34,
-      "bias_kn": 2.6,
-      "samples": 23
+      "mae_kn": 3.43,
+      "bias_kn": 2.73,
+      "samples": 24
     },
     "icon_seamless": {
-      "mae_kn": 2.46,
-      "bias_kn": 0.1,
-      "samples": 23
+      "mae_kn": 2.38,
+      "bias_kn": 0.07,
+      "samples": 24
     },
     "ecmwf_ifs": {
-      "mae_kn": 2.14,
-      "bias_kn": -0.13,
-      "samples": 17
+      "mae_kn": 2.06,
+      "bias_kn": -0.16,
+      "samples": 18
     }
   },
   "trend_calibration": {
     "status": "provisional",
-    "samples": 23,
+    "samples": 24,
     "required_samples": 48,
     "model_bias_kn": {
-      "ecmwf_ifs025": -1.98,
-      "gfs_seamless": 2.6,
-      "icon_seamless": 0.1,
-      "ecmwf_ifs": -0.13
+      "ecmwf_ifs025": -2.05,
+      "gfs_seamless": 2.73,
+      "icon_seamless": 0.07,
+      "ecmwf_ifs": -0.16
     }
   },
   "forecast": [
@@ -504,13 +504,13 @@
       "trend_wind_kn": 13.9,
       "gust_kn": 22.0,
       "dir_deg": 258,
-      "observed_dir_deg": null,
-      "direction_deviation_deg": null,
+      "observed_dir_deg": 225.0,
+      "direction_deviation_deg": 33.0,
       "model_direction_deviations_deg": {
-        "ecmwf": null,
-        "gfs": null,
-        "icon": null,
-        "ifs_hres": null
+        "ecmwf": 37.0,
+        "gfs": 39.0,
+        "icon": 24.0,
+        "ifs_hres": 30.0
       },
       "raw_models_wind_kn": {
         "ecmwf": 10.2,
