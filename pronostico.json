@@ -1,6 +1,6 @@
 {
   "station": "EARG - Río Grande (-53.772, -67.702)",
-  "generated_at_utc": "2026-12-29T23:51:03.478446+00:00",
+  "generated_at_utc": "2026-12-30T04:42:31.637240+00:00",
   "agent_mode": "warming_up_ensemble",
   "model_accuracy_ranking": {
     "ecmwf_ifs025": {
@@ -651,13 +651,13 @@
       "trend_wind_kn": 6.1,
       "gust_kn": 9.6,
       "dir_deg": 299,
-      "observed_dir_deg": null,
-      "direction_deviation_deg": null,
+      "observed_dir_deg": 270.0,
+      "direction_deviation_deg": 29.0,
       "model_direction_deviations_deg": {
-        "ecmwf": null,
-        "gfs": null,
-        "icon": null,
-        "ifs_hres": null
+        "ecmwf": 16.0,
+        "gfs": 24.0,
+        "icon": 53.0,
+        "ifs_hres": 23.0
       },
       "raw_models_wind_kn": {
         "ecmwf": 4.9,
@@ -1196,7 +1196,7 @@
       "wind_kn": 13.9,
       "trend_wind_kn": 13.2,
       "gust_kn": 25.8,
-      "dir_deg": 239,
+      "dir_deg": 240,
       "observed_dir_deg": null,
       "direction_deviation_deg": null,
       "model_direction_deviations_deg": {
