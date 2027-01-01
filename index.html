@@ -33,6 +33,12 @@
     .hi { font-weight: bold; color: #087f77; }
     .direction { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 54px; }
     .wind-arrow { display: inline-block; font-size: 1.15rem; line-height: 1; color: #087ea4; transform-origin: center; }
+    .real-direction .wind-arrow { color: #00c853; }
+    tbody tr.current-hour td {
+      background: #d9ff72 !important;
+      border-top: 2px solid #65a900;
+      border-bottom: 2px solid #65a900;
+    }
     @media (max-width: 700px) {
       body { padding: 10px; }
       .header { align-items: flex-start; }
@@ -61,7 +67,7 @@
         <tr>
           <th>Hora (RGA)</th>
           <th>Dirección</th>
-          <th>Desvío direccional vs EARG real</th>
+          <th>Dirección EARG real</th>
           <th>EARG MOS</th>
           <th>Tendencia</th>
           <th>EARG Ráfaga</th>
@@ -73,7 +79,7 @@
       </thead>
       <tbody id="tbody"></tbody>
     </table>
-    <p class="meta">El desvío compara la dirección del pronóstico con la medición EARG de esa misma hora; los grados positivos indican una diferencia en sentido horario. Solo aparece cuando hay una medición real disponible.</p>
+    <p class="meta">La flecha verde muestra la dirección medida por EARG para esa hora. La fila resaltada corresponde a la hora actual de Río Grande.</p>
   </div>
 
   <script>
@@ -81,6 +87,20 @@
       const normalized = ((Number(degrees) % 360) + 360) % 360;
       const points = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
       return points[Math.round(normalized / 45) % 8];
+    }
+
+    function localHourKey(date) {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Argentina/Ushuaia',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        hourCycle: 'h23'
+      }).formatToParts(date);
+      return ['year', 'month', 'day', 'hour']
+        .map(type => parts.find(part => part.type === type).value)
+        .join('-');
     }
 
     let installPrompt = null;
@@ -164,34 +184,10 @@
             timeZone: 'America/Argentina/Ushuaia', day: '2-digit', month: '2-digit',
             hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
           });
-          const directionErrors = row.model_direction_deviations_deg || {};
-          const modelNames = {
-            ecmwf: 'ECMWF',
-            gfs: 'GFS',
-            icon: 'ICON',
-            ifs_hres: 'HRES'
-          };
-          const formatDeviation = value => {
-            if (value == null || !Number.isFinite(Number(value))) return null;
-            const degrees = Number(value);
-            return `${degrees > 0 ? '+' : ''}${degrees}°`;
-          };
-          const comparison = row.observed_dir_deg == null
-            ? 'Sin medición EARG'
-            : [
-                `Real ${cardinalDirection(row.observed_dir_deg)} ${row.observed_dir_deg}°`,
-                `MOS ${formatDeviation(row.direction_deviation_deg) ?? '—'}`,
-                ...Object.entries(modelNames)
-                  .map(([model, name]) => {
-                    const deviation = formatDeviation(directionErrors[model]);
-                    return deviation == null ? null : `${name} ${deviation}`;
-                  })
-                  .filter(Boolean)
-              ].join(' · ');
           const cells = [
             h,
             null,
-            comparison,
+            null,
             `${row.wind_kn} kn`,
             `${row.trend_wind_kn} kn`,
             `${row.gust_kn} kn`,
@@ -216,14 +212,36 @@
               label.textContent = cardinalDirection(row.dir_deg);
               direction.append(arrow, label);
               td.append(direction);
+            } else if (index === 2 && row.observed_dir_deg != null && Number.isFinite(Number(row.observed_dir_deg))) {
+              const degrees = Number(row.observed_dir_deg);
+              const direction = document.createElement('span');
+              direction.className = 'direction real-direction';
+              const arrow = document.createElement('span');
+              arrow.className = 'wind-arrow';
+              arrow.textContent = '➤';
+              arrow.title = `Viento EARG desde ${cardinalDirection(degrees)}; sopla hacia ${cardinalDirection(degrees + 180)}`;
+              arrow.style.transform = `rotate(${degrees + 90}deg)`;
+              const label = document.createElement('span');
+              label.textContent = cardinalDirection(degrees);
+              direction.append(arrow, label);
+              td.append(direction);
             } else {
-              td.textContent = value;
+              td.textContent = value ?? (index === 2 ? '—' : '');
             }
             tr.append(td);
           });
           return tr;
         });
         tbody.replaceChildren(...rows);
+
+        const highlightCurrentHour = () => {
+          const currentHour = localHourKey(new Date());
+          for (const [index, row] of data.forecast.slice(0, 72).entries()) {
+            rows[index].classList.toggle('current-hour', localHourKey(new Date(row.time_utc)) === currentHour);
+          }
+        };
+        highlightCurrentHour();
+        window.setInterval(highlightCurrentHour, 60_000);
       } catch (error) {
         status.textContent = `No se pudieron cargar los datos del agente: ${error.message}`;
       }
