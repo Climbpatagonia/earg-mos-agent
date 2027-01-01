@@ -26,6 +26,7 @@
     img { width: 100%; border-radius: 10px; border: 1px solid #aebcbf; background: #eef1f2; box-shadow: 0 4px 18px rgba(112, 102, 61, 0.12); }
     .cards { display: flex; gap: 12px; flex-wrap: wrap; margin: 16px 0; }
     .card { background: var(--card); border: 1px solid var(--line); padding: 12px 16px; border-radius: 8px; flex: 1; min-width: 180px; }
+    .live-details { margin: 8px 0 0; line-height: 1.6; }
     table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.9rem; }
     th, td { padding: 8px; text-align: center; border-bottom: 1px solid var(--line); }
     th { background: #ffeaa6; color: #075985; }
@@ -54,6 +55,9 @@
       <button id="installButton" type="button">Instalar app</button>
     </div>
     <div class="meta" id="status">Cargando datos del agente...</div>
+    <div class="cards" id="currentObservation" aria-live="polite">
+      <div class="card">Cargando medición actual de la estación EARG...</div>
+    </div>
 
     <!-- Imagen generada automáticamente por Python -->
     <img src="pronostico.png?v=20261217-ifs-hres" alt="Pronóstico EARG, tendencia corregida y modelos a 72 horas" />
@@ -83,10 +87,53 @@
   </div>
 
   <script>
+    const STATION_PROXY_URL = 'https://earg-weather-proxy.onrender.com/weather-view';
+    const KPH_PER_KNOT = 1.852;
+    const STATION_DIRECTIONS = {
+      N: 0, NNE: 22.5, NE: 45, ENE: 67.5,
+      E: 90, ESE: 112.5, SE: 135, SSE: 157.5,
+      S: 180, SSO: 202.5, SO: 225, OSO: 247.5,
+      O: 270, ONO: 292.5, NO: 315, NNO: 337.5
+    };
+
     function cardinalDirection(degrees) {
       const normalized = ((Number(degrees) % 360) + 360) % 360;
       const points = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
       return points[Math.round(normalized / 45) % 8];
+    }
+
+    function stationNumber(value) {
+      if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+      if (typeof value !== 'string') return null;
+      const parsed = Number.parseFloat(value.trim().replace(',', '.'));
+      return Number.isFinite(parsed) ? parsed : null;
+    }
+
+    function stationDirection(value) {
+      const label = String(value ?? '').trim().toUpperCase();
+      const degrees = Object.hasOwn(STATION_DIRECTIONS, label)
+        ? STATION_DIRECTIONS[label]
+        : stationNumber(value);
+      if (degrees == null || !Number.isFinite(degrees)) return null;
+      return {
+        degrees: ((degrees % 360) + 360) % 360,
+        label: Object.hasOwn(STATION_DIRECTIONS, label) ? label : cardinalDirection(degrees)
+      };
+    }
+
+    function directionElement(degrees, isReal, label = cardinalDirection(degrees)) {
+      const direction = document.createElement('span');
+      direction.className = `direction${isReal ? ' real-direction' : ''}`;
+      const arrow = document.createElement('span');
+      arrow.className = 'wind-arrow';
+      arrow.textContent = '➤';
+      const source = isReal ? 'Viento EARG' : 'Viento pronosticado';
+      arrow.title = `${source} desde ${label}; sopla hacia ${cardinalDirection(Number(degrees) + 180)}`;
+      arrow.style.transform = `rotate(${Number(degrees) + 90}deg)`;
+      const text = document.createElement('span');
+      text.textContent = label;
+      direction.append(arrow, text);
+      return direction;
     }
 
     function localHourKey(date) {
@@ -101,6 +148,59 @@
       return ['year', 'month', 'day', 'hour']
         .map(type => parts.find(part => part.type === type).value)
         .join('-');
+    }
+
+    let liveDirection = null;
+    let refreshCurrentDirection = () => {};
+
+    async function loadCurrentObservation() {
+      try {
+        const response = await fetch(STATION_PROXY_URL, { cache: 'no-store' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const observation = await response.json();
+        const windKph = stationNumber(observation.windSpeed);
+        const gustKph = stationNumber(observation.windGust);
+        const temperature = stationNumber(observation.temperature);
+        const feelsLike = stationNumber(observation.feelsLike);
+        const pressure = stationNumber(observation.pressure);
+        liveDirection = stationDirection(observation.windDirection);
+        refreshCurrentDirection();
+
+        const card = document.createElement('div');
+        card.className = 'card';
+        const title = document.createElement('strong');
+        title.textContent = 'Medición actual de la estación EARG';
+        const details = document.createElement('p');
+        details.className = 'live-details';
+        const windKn = windKph == null ? '—' : `${(windKph / KPH_PER_KNOT).toFixed(1)} kn`;
+        const gustKn = gustKph == null ? '—' : `${(gustKph / KPH_PER_KNOT).toFixed(1)} kn`;
+        const directionText = liveDirection
+          ? `${liveDirection.label} (${Number.isInteger(liveDirection.degrees) ? liveDirection.degrees : liveDirection.degrees.toFixed(1)}°)`
+          : '—';
+        const temperatureText = temperature == null ? '—' : `${temperature.toFixed(1)} °C`;
+        const feelsLikeText = feelsLike == null ? '—' : `${feelsLike.toFixed(1)} °C`;
+        const measurements = [
+          `Viento: ${windKn}`,
+          `Ráfaga: ${gustKn}`,
+          `Dirección: ${directionText}`,
+          `Temperatura: ${temperatureText}`,
+          `Sensación: ${feelsLikeText}`
+        ];
+        if (pressure != null) measurements.push(`Presión: ${pressure.toFixed(1)} hPa`);
+        details.textContent = measurements.join(' · ');
+        const updated = document.createElement('div');
+        updated.className = 'meta';
+        updated.textContent = `Actualizado por la estación: ${observation.stationTime || 'hora no informada'}`;
+        card.append(title, details, updated);
+        document.getElementById('currentObservation').replaceChildren(card);
+      } catch (error) {
+        liveDirection = null;
+        refreshCurrentDirection();
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.textContent = `No se pudo actualizar la medición actual de EARG: ${error.message}`;
+        document.getElementById('currentObservation').replaceChildren(card);
+      }
     }
 
     let installPrompt = null;
@@ -201,32 +301,14 @@
             const td = document.createElement('td');
             if (index === 3) td.className = 'hi';
             if (index === 1) {
-              const direction = document.createElement('span');
-              direction.className = 'direction';
-              const arrow = document.createElement('span');
-              arrow.className = 'wind-arrow';
-              arrow.textContent = '➤';
-              arrow.title = `Viento desde ${cardinalDirection(row.dir_deg)}; sopla hacia ${cardinalDirection(Number(row.dir_deg) + 180)}`;
-              arrow.style.transform = `rotate(${Number(row.dir_deg) + 90}deg)`;
-              const label = document.createElement('span');
-              label.textContent = cardinalDirection(row.dir_deg);
-              direction.append(arrow, label);
-              td.append(direction);
-            } else if (index === 2 && row.observed_dir_deg != null && Number.isFinite(Number(row.observed_dir_deg))) {
-              const degrees = Number(row.observed_dir_deg);
-              const direction = document.createElement('span');
-              direction.className = 'direction real-direction';
-              const arrow = document.createElement('span');
-              arrow.className = 'wind-arrow';
-              arrow.textContent = '➤';
-              arrow.title = `Viento EARG desde ${cardinalDirection(degrees)}; sopla hacia ${cardinalDirection(degrees + 180)}`;
-              arrow.style.transform = `rotate(${degrees + 90}deg)`;
-              const label = document.createElement('span');
-              label.textContent = cardinalDirection(degrees);
-              direction.append(arrow, label);
-              td.append(direction);
+              td.append(directionElement(row.dir_deg, false));
             } else {
-              td.textContent = value ?? (index === 2 ? '—' : '');
+              const observedDirection = index === 2 ? stationDirection(row.observed_dir_deg) : null;
+              if (observedDirection) {
+                td.append(directionElement(observedDirection.degrees, true, observedDirection.label));
+              } else {
+                td.textContent = value ?? (index === 2 ? '—' : '');
+              }
             }
             tr.append(td);
           });
@@ -234,12 +316,24 @@
         });
         tbody.replaceChildren(...rows);
 
+        const forecastRows = data.forecast.slice(0, 72);
         const highlightCurrentHour = () => {
           const currentHour = localHourKey(new Date());
-          for (const [index, row] of data.forecast.slice(0, 72).entries()) {
-            rows[index].classList.toggle('current-hour', localHourKey(new Date(row.time_utc)) === currentHour);
+          for (const [index, row] of forecastRows.entries()) {
+            const isCurrentHour = localHourKey(new Date(row.time_utc)) === currentHour;
+            rows[index].classList.toggle('current-hour', isCurrentHour);
+            const directionCell = rows[index].cells[2];
+            const direction = isCurrentHour && liveDirection
+              ? liveDirection
+              : stationDirection(row.observed_dir_deg);
+            if (direction) {
+              directionCell.replaceChildren(directionElement(direction.degrees, true, direction.label));
+            } else {
+              directionCell.textContent = '—';
+            }
           }
         };
+        refreshCurrentDirection = highlightCurrentHour;
         highlightCurrentHour();
         window.setInterval(highlightCurrentHour, 60_000);
       } catch (error) {
@@ -248,6 +342,8 @@
     }
 
     loadForecast();
+    loadCurrentObservation();
+    window.setInterval(loadCurrentObservation, 5 * 60_000);
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js'));

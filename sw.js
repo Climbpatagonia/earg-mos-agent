@@ -1,4 +1,4 @@
-const CACHE = 'earg-rga-v7';
+const CACHE = 'earg-rga-v8';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {
@@ -16,6 +16,12 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
+
+  const requestUrl = new URL(event.request.url);
+  if (requestUrl.origin === 'https://earg-weather-proxy.onrender.com' && requestUrl.pathname === '/weather-view') {
+    event.respondWith(fetch(event.request, { cache: 'no-store' }));
+    return;
+  }
 
   if (event.request.url.includes('pronostico.json') || event.request.url.includes('pronostico.png')) {
     event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
