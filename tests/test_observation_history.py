@@ -1,0 +1,53 @@
+import unittest
+
+import pandas as pd
+
+from src.collect_real import merge_observations
+from src.train_and_predict import build_observed_direction_history
+
+
+class ObservationHistoryTests(unittest.TestCase):
+    def test_merge_keeps_distinct_samples_aligned_to_same_hour(self):
+        existing = pd.DataFrame([{
+            "timestamp_utc": "2027-01-01T10:00:00+00:00",
+            "raw_time_utc": "2027-01-01T09:32:00+00:00",
+            "wind_dir": 90,
+        }])
+        new = pd.DataFrame([{
+            "timestamp_utc": "2027-01-01T10:00:00+00:00",
+            "raw_time_utc": "2027-01-01T10:01:00+00:00",
+            "wind_dir": 135,
+        }])
+
+        merged = merge_observations(existing, new)
+
+        self.assertEqual(len(merged), 2)
+
+    def test_direction_history_keeps_samples_in_capture_order(self):
+        timestamp = "2027-01-01T10:00:00+00:00"
+        observations = pd.DataFrame([
+            {
+                "timestamp_utc": timestamp,
+                "raw_time_utc": "2027-01-01T10:31:00+00:00",
+                "wind_dir": 135,
+            },
+            {
+                "timestamp_utc": timestamp,
+                "raw_time_utc": "2027-01-01T09:32:00+00:00",
+                "wind_dir": 90,
+            },
+        ])
+
+        history = build_observed_direction_history(observations)
+
+        self.assertEqual(
+            history[pd.Timestamp(timestamp)],
+            [
+                {"time_utc": "2027-01-01T09:32:00+00:00", "degrees": 90.0},
+                {"time_utc": "2027-01-01T10:31:00+00:00", "degrees": 135.0},
+            ],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

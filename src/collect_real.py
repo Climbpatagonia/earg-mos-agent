@@ -14,6 +14,12 @@ CARDINAL_DIRECTIONS = {
     "O": 270, "ONO": 292.5, "NO": 315, "NNO": 337.5
 }
 
+
+def merge_observations(existing, new):
+    combined = pd.concat([existing, new], ignore_index=True)
+    return combined.drop_duplicates(subset=["raw_time_utc"], keep="last")
+
+
 def extract_metrics(payload):
     """Extrae viento, ráfaga, dirección, temp y presión de forma flexible."""
     # Si el JSON viene anidado (ej. {"data": {...}} o {"weather": {...}})
@@ -81,8 +87,7 @@ def main():
     df_new = pd.DataFrame([row])
     if os.path.exists(DATA_FILE):
         df = pd.read_csv(DATA_FILE)
-        df = pd.concat([df, df_new], ignore_index=True)
-        df = df.drop_duplicates(subset=["timestamp_utc"], keep="last")
+        df = merge_observations(df, df_new)
     else:
         df = df_new
 

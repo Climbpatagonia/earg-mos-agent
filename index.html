@@ -35,6 +35,9 @@
     .direction { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 54px; }
     .wind-arrow { display: inline-block; font-size: 1.15rem; line-height: 1; color: #087ea4; transform-origin: center; }
     .real-direction .wind-arrow { color: #00c853; }
+    .direction-history { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; }
+    .direction-history-item { display: inline-flex; flex-direction: column; align-items: center; }
+    .direction-history-item small { color: var(--muted); font-size: 0.7rem; }
     tbody tr.current-hour td {
       background: #d9ff72 !important;
       border-top: 2px solid #65a900;
@@ -148,6 +151,49 @@
       return ['year', 'month', 'day', 'hour']
         .map(type => parts.find(part => part.type === type).value)
         .join('-');
+    }
+
+    function appendDirectionHistory(cell, row, isCurrentHour) {
+      const history = Array.isArray(row.observed_direction_history)
+        ? row.observed_direction_history
+        : [];
+      const entries = history.map(observation => ({
+        direction: stationDirection(observation.degrees),
+        time: observation.time_utc
+          ? new Date(observation.time_utc).toLocaleTimeString('es-AR', {
+            timeZone: 'America/Argentina/Ushuaia', hour: '2-digit', minute: '2-digit',
+            hourCycle: 'h23'
+          })
+          : ''
+      })).filter(entry => entry.direction);
+
+      if (!entries.length) {
+        const observedDirection = stationDirection(row.observed_dir_deg);
+        if (observedDirection) entries.push({ direction: observedDirection, time: '' });
+      }
+      if (isCurrentHour && liveDirection) {
+        entries.push({ direction: liveDirection, time: 'ahora' });
+      }
+
+      if (!entries.length) {
+        cell.textContent = '—';
+        return;
+      }
+
+      const historyElement = document.createElement('div');
+      historyElement.className = 'direction-history';
+      for (const entry of entries) {
+        const item = document.createElement('span');
+        item.className = 'direction-history-item';
+        item.append(directionElement(entry.direction.degrees, true, entry.direction.label));
+        if (entry.time) {
+          const time = document.createElement('small');
+          time.textContent = entry.time;
+          item.append(time);
+        }
+        historyElement.append(item);
+      }
+      cell.replaceChildren(historyElement);
     }
 
     let liveDirection = null;
@@ -303,12 +349,7 @@
             if (index === 1) {
               td.append(directionElement(row.dir_deg, false));
             } else {
-              const observedDirection = index === 2 ? stationDirection(row.observed_dir_deg) : null;
-              if (observedDirection) {
-                td.append(directionElement(observedDirection.degrees, true, observedDirection.label));
-              } else {
-                td.textContent = value ?? (index === 2 ? '—' : '');
-              }
+              td.textContent = value ?? '';
             }
             tr.append(td);
           });
@@ -322,15 +363,7 @@
           for (const [index, row] of forecastRows.entries()) {
             const isCurrentHour = localHourKey(new Date(row.time_utc)) === currentHour;
             rows[index].classList.toggle('current-hour', isCurrentHour);
-            const directionCell = rows[index].cells[2];
-            const direction = isCurrentHour && liveDirection
-              ? liveDirection
-              : stationDirection(row.observed_dir_deg);
-            if (direction) {
-              directionCell.replaceChildren(directionElement(direction.degrees, true, direction.label));
-            } else {
-              directionCell.textContent = '—';
-            }
+            appendDirectionHistory(rows[index].cells[2], row, isCurrentHour);
           }
         };
         refreshCurrentDirection = highlightCurrentHour;

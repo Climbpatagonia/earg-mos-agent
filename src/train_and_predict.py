@@ -30,6 +30,35 @@ def circular_direction_difference(forecast_deg, observed_deg):
         return None
     return round(float((float(forecast_deg) - float(observed_deg) + 180) % 360 - 180), 1)
 
+
+def build_observed_direction_history(observations):
+    required = {"timestamp_utc", "wind_dir"}
+    if not required.issubset(observations.columns):
+        return {}
+
+    observations = observations.copy()
+    observations["timestamp_utc"] = pd.to_datetime(
+        observations["timestamp_utc"], utc=True, errors="coerce"
+    )
+    observations["wind_dir"] = pd.to_numeric(observations["wind_dir"], errors="coerce")
+    if "raw_time_utc" in observations.columns:
+        observations["raw_time_utc"] = pd.to_datetime(
+            observations["raw_time_utc"], utc=True, errors="coerce"
+        )
+    else:
+        observations["raw_time_utc"] = observations["timestamp_utc"]
+    observations = observations.dropna(subset=["timestamp_utc", "wind_dir", "raw_time_utc"])
+    observations = observations.sort_values("raw_time_utc")
+
+    history = {}
+    for row in observations.itertuples(index=False):
+        history.setdefault(row.timestamp_utc, []).append({
+            "time_utc": row.raw_time_utc.isoformat(),
+            "degrees": round(float(row.wind_dir), 1)
+        })
+    return history
+
+
 def main():
     if not os.path.exists(LATEST_FILE):
         print("Aún no hay pronósticos descargados.")
@@ -60,6 +89,10 @@ def main():
         df_hist = pd.read_csv(HIST_FILE)
 
         df_real["timestamp_utc"] = pd.to_datetime(df_real["timestamp_utc"], utc=True)
+        if "raw_time_utc" in df_real.columns:
+            df_real = df_real.sort_values("raw_time_utc").drop_duplicates(
+                subset=["timestamp_utc"], keep="last"
+            )
         df_hist["run_time_utc"] = pd.to_datetime(df_hist["run_time_utc"], utc=True)
         df_hist["valid_time_utc"] = pd.to_datetime(df_hist["valid_time_utc"], utc=True)
         df_hist = df_hist[df_hist["run_time_utc"] <= df_hist["valid_time_utc"]]
@@ -138,24 +171,17 @@ def main():
     cos_mean = df_latest[[f"{m}_dir_cos" for m in MODELS]].mean(axis=1)
     df_latest["earg_predicted_dir_deg"] = np.round((np.rad2deg(np.arctan2(sin_mean, cos_mean)) + 360) % 360).astype(int)
 
-    observed_directions = {}
+    observed_direction_history = {}
     if os.path.exists(REAL_FILE):
         df_observations = pd.read_csv(REAL_FILE)
-        if {"timestamp_utc", "wind_dir"}.issubset(df_observations.columns):
-            df_observations["timestamp_utc"] = pd.to_datetime(
-                df_observations["timestamp_utc"], utc=True, errors="coerce"
-            )
-            df_observations["wind_dir"] = pd.to_numeric(
-                df_observations["wind_dir"], errors="coerce"
-            )
-            df_observations = df_observations.dropna(subset=["timestamp_utc", "wind_dir"])
-            observed_directions = df_observations.set_index("timestamp_utc")["wind_dir"].to_dict()
+        observed_direction_history = build_observed_direction_history(df_observations)
 
     # Exportar JSON limpio para consumir desde cualquier app o web
     forecast_list = []
     for _, r in df_latest.iterrows():
         valid_time = pd.to_datetime(r["valid_time_utc"], utc=True)
-        observed_dir = observed_directions.get(valid_time)
+        direction_history = observed_direction_history.get(valid_time, [])
+        observed_dir = direction_history[-1]["degrees"] if direction_history else None
         model_directions = {
             "ecmwf": r["ecmwf_ifs025_dir"],
             "gfs": r["gfs_seamless_dir"],
@@ -168,7 +194,8 @@ def main():
             "trend_wind_kn": float(r["trend_wind_kn"]),
             "gust_kn": float(r["earg_predicted_gust_kn"]),
             "dir_deg": int(r["earg_predicted_dir_deg"]),
-            "observed_dir_deg": round(float(observed_dir), 1) if observed_dir is not None else None,
+            "observed_dir_deg": observed_dir,
+            "observed_direction_history": direction_history,
             "direction_deviation_deg": circular_direction_difference(
                 r["earg_predicted_dir_deg"], observed_dir
             ),
