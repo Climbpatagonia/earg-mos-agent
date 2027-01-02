@@ -2,11 +2,35 @@ import unittest
 
 import pandas as pd
 
-from src.collect_real import merge_observations
+from src.collect_real import merge_hour_snapshots, merge_observations
 from src.train_and_predict import build_observed_direction_history
 
 
 class ObservationHistoryTests(unittest.TestCase):
+    def test_hour_snapshot_never_replaces_first_fixed_record(self):
+        existing = pd.DataFrame([{
+            "timestamp_utc": "2027-01-01T22:00:00+00:00",
+            "raw_time_utc": "2027-01-01T22:04:00+00:00",
+            "wind_dir": 90,
+        }])
+        later_captures = pd.DataFrame([
+            {
+                "timestamp_utc": "2027-01-01T22:00:00+00:00",
+                "raw_time_utc": "2027-01-01T22:09:00+00:00",
+                "wind_dir": 135,
+            },
+            {
+                "timestamp_utc": "2027-01-01T22:00:00+00:00",
+                "raw_time_utc": "2027-01-01T22:14:00+00:00",
+                "wind_dir": 180,
+            },
+        ])
+
+        snapshots = merge_hour_snapshots(existing, later_captures)
+
+        self.assertEqual(len(snapshots), 1)
+        self.assertEqual(snapshots.iloc[0]["wind_dir"], 90)
+
     def test_direction_history_uses_rio_grande_local_hour(self):
         observations = pd.DataFrame([
             {
