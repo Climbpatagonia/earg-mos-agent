@@ -37,22 +37,41 @@ def new_forest():
     return RandomForestRegressor(n_estimators=150, max_depth=8, random_state=42)
 
 
-def validate_forest(train_df, feature_cols):
-    """Prueba el bosque en el 25% de horas más recientes, sin usarlas para entrenar."""
+def validate_forest(train_df, feature_cols, n_splits=3):
+    """Validación temporal expansiva en la mitad más reciente de horas (sin fuga)."""
     hours = np.sort(train_df["timestamp_utc"].unique())
-    cut = hours[int(len(hours) * 0.75)]
-    past = train_df[train_df["timestamp_utc"] < cut]
-    recent = train_df[train_df["timestamp_utc"] >= cut]
+    if len(hours) < 8:
+        return None
+    start_idx = max(len(hours) // 2, len(hours) - max(len(hours) // 4, 4) * n_splits)
+    fold_bounds = np.linspace(start_idx, len(hours), num=n_splits + 1, dtype=int)
     wind_cols = [f"{m}_wind" for m in MODELS]
-    bias = past[wind_cols].sub(past["wind_speed"], axis=0).mean()
-    predictions = {
-        "random_forest": new_forest().fit(past[feature_cols], past["wind_speed"]).predict(recent[feature_cols]),
-        "ensemble": recent[wind_cols].mean(axis=1),
-        "ensemble_corregido": (recent[wind_cols] - bias).clip(lower=0).mean(axis=1),
-    }
+
+    y_true = []
+    preds = {"random_forest": [], "ensemble": [], "ensemble_corregido": []}
+    for i in range(n_splits):
+        cut_start = hours[fold_bounds[i]]
+        past = train_df[train_df["timestamp_utc"] < cut_start]
+        if i + 1 < n_splits:
+            cut_end = hours[fold_bounds[i + 1]]
+            recent = train_df[
+                (train_df["timestamp_utc"] >= cut_start) & (train_df["timestamp_utc"] < cut_end)
+            ]
+        else:
+            recent = train_df[train_df["timestamp_utc"] >= cut_start]
+        if past.empty or recent.empty:
+            continue
+        bias = past[wind_cols].sub(past["wind_speed"], axis=0).mean()
+        rf = new_forest().fit(past[feature_cols], past["wind_speed"])
+        y_true.extend(recent["wind_speed"].tolist())
+        preds["random_forest"].extend(rf.predict(recent[feature_cols]).tolist())
+        preds["ensemble"].extend(recent[wind_cols].mean(axis=1).tolist())
+        preds["ensemble_corregido"].extend((recent[wind_cols] - bias).clip(lower=0).mean(axis=1).tolist())
+
+    if not y_true:
+        return None
     return {
-        name: round(float(mean_absolute_error(recent["wind_speed"], values)), 2)
-        for name, values in predictions.items()
+        name: round(float(mean_absolute_error(y_true, values)), 2)
+        for name, values in preds.items()
     }
 
 
@@ -134,13 +153,16 @@ def main():
         df_real = pd.read_csv(REAL_FILE).dropna(subset=["wind_speed"])
         df_hist = pd.read_csv(HIST_FILE)
 
-        df_real["timestamp_utc"] = pd.to_datetime(df_real["timestamp_utc"], utc=True)
+        df_real["timestamp_utc"] = pd.to_datetime(df_real["timestamp_utc"], format="mixed", utc=True, errors="coerce")
+        df_real = df_real.dropna(subset=["timestamp_utc"])
         if "raw_time_utc" in df_real.columns:
-            df_real = df_real.sort_values("raw_time_utc").drop_duplicates(
+            df_real["_raw_sort"] = pd.to_datetime(df_real["raw_time_utc"], format="mixed", utc=True, errors="coerce")
+            df_real = df_real.sort_values("_raw_sort", kind="stable").drop_duplicates(
                 subset=["timestamp_utc"], keep="last"
-            )
-        df_hist["run_time_utc"] = pd.to_datetime(df_hist["run_time_utc"], utc=True)
-        df_hist["valid_time_utc"] = pd.to_datetime(df_hist["valid_time_utc"], utc=True)
+            ).drop(columns=["_raw_sort"])
+        df_hist["run_time_utc"] = pd.to_datetime(df_hist["run_time_utc"], format="mixed", utc=True, errors="coerce")
+        df_hist["valid_time_utc"] = pd.to_datetime(df_hist["valid_time_utc"], format="mixed", utc=True, errors="coerce")
+        df_hist = df_hist.dropna(subset=["run_time_utc", "valid_time_utc"])
         df_hist = df_hist[df_hist["run_time_utc"] <= df_hist["valid_time_utc"]]
         df_leads = add_lead_hours(df_hist.copy())
         # Una muestra por hora y por día de anticipación (0-24, 24-48, 48-72 h)
@@ -190,25 +212,40 @@ def main():
             df_real, df_leads, left_on="timestamp_utc", right_on="valid_time_utc", how="inner"
         ))
         ml_features = feature_cols + ["lead_hours"]
-        train_df = train_df.dropna(subset=ml_features + ["wind_speed"])
+        # scikit-learn >= 1.4 maneja NaN nativamente; exigir al menos 3 modelos de viento
+        # evita descartar horas válidas cuando un modelo puntual no está disponible.
+        train_df = train_df.dropna(subset=["wind_speed", "lead_hours", "hour_sin", "hour_cos"])
+        train_df = train_df[train_df[model_wind_cols].notna().sum(axis=1) >= min(3, len(MODELS))]
         if train_df["timestamp_utc"].nunique() >= MIN_SAMPLES_TO_TRAIN:
             validation = validate_forest(train_df, ml_features)
-            forest_wins = validation["random_forest"] < min(
-                validation["ensemble"], validation["ensemble_corregido"]
+            forest_wins = (
+                validation is not None
+                and validation["random_forest"] < min(
+                    validation["ensemble"], validation["ensemble_corregido"]
+                )
             )
             if forest_wins:
                 df_latest = add_lead_hours(df_latest)
-                X_pred = df_latest[ml_features].fillna(df_latest[ml_features].mean()).fillna(0)
+                available_models = df_latest[model_wind_cols].notna().sum(axis=1)
+                usable_mask = available_models >= min(3, len(MODELS))
+                fallback_wind = df_latest[model_wind_cols].mean(axis=1)
+                fallback_gust = df_latest[[f"{m}_gust" for m in MODELS]].mean(axis=1)
 
                 rf_wind = new_forest().fit(train_df[ml_features], train_df["wind_speed"])
-                df_latest["earg_predicted_wind_kn"] = np.round(rf_wind.predict(X_pred), 1)
+                pred_wind = fallback_wind.copy()
+                if usable_mask.any():
+                    pred_wind.loc[usable_mask] = rf_wind.predict(df_latest.loc[usable_mask, ml_features])
+                df_latest["earg_predicted_wind_kn"] = np.round(pred_wind, 1)
 
                 gust_df = train_df.dropna(subset=["wind_gust"])
                 if gust_df["timestamp_utc"].nunique() >= MIN_SAMPLES_TO_TRAIN:
                     rf_gust = new_forest().fit(gust_df[ml_features], gust_df["wind_gust"])
-                    df_latest["earg_predicted_gust_kn"] = np.round(rf_gust.predict(X_pred), 1)
+                    pred_gust = fallback_gust.copy()
+                    if usable_mask.any():
+                        pred_gust.loc[usable_mask] = rf_gust.predict(df_latest.loc[usable_mask, ml_features])
+                    df_latest["earg_predicted_gust_kn"] = np.round(pred_gust, 1)
                 else:
-                    df_latest["earg_predicted_gust_kn"] = np.round(df_latest[[f"{m}_gust" for m in MODELS]].mean(axis=1), 1)
+                    df_latest["earg_predicted_gust_kn"] = np.round(fallback_gust, 1)
 
                 mode = "ml_mos_active"
 

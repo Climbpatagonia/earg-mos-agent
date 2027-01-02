@@ -1,4 +1,4 @@
-const CACHE = 'earg-rga-v12';
+const CACHE = 'earg-rga-v13';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {
@@ -23,16 +23,31 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  if (event.request.url.includes('pronostico.json') || event.request.url.includes('pronostico.png')) {
-    event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
+  if (requestUrl.origin !== self.location.origin) return;
+
+  if (requestUrl.pathname.endsWith('/pronostico.json') || requestUrl.pathname.endsWith('/pronostico.png')) {
+    const cacheKey = new Request(requestUrl.origin + requestUrl.pathname);
+    event.respondWith(
+      fetch(event.request, { cache: 'no-store' })
+        .then(response => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE).then(cache => cache.put(cacheKey, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(cacheKey))
+    );
     return;
   }
 
   event.respondWith(
     fetch(event.request)
       .then(response => {
-        const copy = response.clone();
-        caches.open(CACHE).then(cache => cache.put(event.request, copy));
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE).then(cache => cache.put(event.request, copy));
+        }
         return response;
       })
       .catch(() => caches.match(event.request))

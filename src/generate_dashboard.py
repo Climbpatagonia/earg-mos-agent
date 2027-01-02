@@ -21,7 +21,10 @@ def main():
     with open(JSON_IN, "r", encoding="utf-8") as f:
         data = json.load(f)
 
-    df = pd.DataFrame(data["forecast"])
+    df = pd.DataFrame(data.get("forecast", []))
+    if df.empty:
+        print("El pronóstico está vacío; se omite generación de gráfico.")
+        return
     # Convertir UTC a hora local de Río Grande (UTC-3)
     df["time_local"] = pd.to_datetime(df["time_utc"]).dt.tz_convert("America/Argentina/Ushuaia")
     df["ecmwf"] = df["raw_models_wind_kn"].apply(lambda x: x.get("ecmwf"))

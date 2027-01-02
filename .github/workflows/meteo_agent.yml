@@ -3,9 +3,15 @@ name: EARG MOS Weather Agent
 
 on:
   schedule:
-    # Evita el minuto 00 para reducir demoras del planificador y capturar tras cada hora.
-    - cron: '2-59/5 * * * *'
+    # Captura cada 10 min evitando el minuto 00; solo commitea cuando hay datos nuevos.
+    - cron: '2-59/10 * * * *'
   workflow_dispatch: # Permite ejecutarlo manualmente con un clic desde GitHub
+    inputs:
+      force_models:
+        description: 'Forzar descarga de modelos Open-Meteo'
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: earg-mos-agent
@@ -25,6 +31,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+          cache: 'pip'
 
       - name: Instalar dependencias
         run: pip install -r requirements.txt
@@ -32,19 +39,39 @@ jobs:
       - name: 1. Capturar medición real desde EARG Proxy
         run: python src/collect_real.py
 
-      - name: 2. Descargar modelos
-        run: python src/collect_models.py
+      - name: 2. Descargar modelos (si tienen >= 3 h o se fuerza)
+        run: |
+          if [ "${{ inputs.force_models }}" = "true" ]; then
+            python src/collect_models.py --force
+          else
+            python src/collect_models.py
+          fi
+
+      - name: Verificar cambios en datos
+        id: check_changes
+        run: |
+          if [ -n "$(git status --porcelain data/real_earg.csv data/direction_snapshots.csv data/latest_models.csv data/forecasts_history.csv)" ] || [ ! -f pronostico.json ] || [ ! -f pronostico.png ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: 3. Evaluar modelos, entrenar agente y generar pronóstico
+        if: steps.check_changes.outputs.changed == 'true'
         run: |
           python src/train_and_predict.py
           python src/generate_dashboard.py
 
       - name: Guardar datos y dashboard en el repositorio
+        if: steps.check_changes.outputs.changed == 'true'
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "EARG Weather Agent"
-          git add data/ index.html manifest.webmanifest sw.js icon.svg icon-192.png icon-512.png pronostico.json pronostico.png
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Update EARG data, MOS forecast & chart" && git pull --rebase && git push)
+          git add data/ pronostico.json pronostico.png
+          if ! git diff --cached --quiet; then
+            git commit -m "Update EARG data, MOS forecast & chart"
+            git pull --rebase --autostash
+            git push
+          fi
 
      

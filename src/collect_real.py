@@ -25,9 +25,16 @@ def merge_observations(existing, new):
     combined["_capture_sort"] = pd.to_datetime(
         combined["raw_time_utc"], format="mixed", utc=True, errors="coerce"
     )
+    valid_mask = combined["_capture_sort"].notna()
+    combined.loc[valid_mask, "raw_time_utc"] = combined.loc[valid_mask, "_capture_sort"].map(
+        lambda timestamp: timestamp.isoformat()
+    )
     combined = combined.sort_values("_capture_sort", kind="stable")
-    combined = combined.drop_duplicates(subset=["raw_time_utc"], keep="last")
-    combined = combined.drop(columns=["_capture_sort"])
+    valid = combined[combined["_capture_sort"].notna()].drop_duplicates(
+        subset=["_capture_sort"], keep="last"
+    )
+    invalid = combined[combined["_capture_sort"].isna()]
+    combined = pd.concat([valid, invalid], ignore_index=True).drop(columns=["_capture_sort"])
     return combined.reset_index(drop=True)
 
 
@@ -127,39 +134,49 @@ def extract_metrics(payload):
                 payload = payload[key]
                 break
 
+    def parse_float(value):
+        if isinstance(value, bool):
+            return None
+        if isinstance(value, (int, float)):
+            return float(value) if pd.notna(value) else None
+        if isinstance(value, str):
+            normalized = value.strip().replace(",", ".")
+            match = re.search(r"-?\d+(?:\.\d+)?", normalized)
+            return float(match.group(0)) if match else None
+        return None
+
     def find_val(candidates, exclude=()):
         for k, v in payload.items():
             kl = k.lower()
             if any(c in kl for c in candidates) and not any(x in kl for x in exclude):
-                try:
-                    # Limpia unidades si vienen como string (ej. "18.5 kt" o "12.3 °C")
-                    if isinstance(v, str):
-                        normalized = v.replace(",", ".")
-                        num = "".join(ch for ch in normalized if ch.isdigit() or ch in ".-")
-                        return float(num) if num else None
-                    return float(v)
-                except (ValueError, TypeError):
-                    continue
+                parsed = parse_float(v)
+                if parsed is not None:
+                    return parsed
         return None
 
     def find_direction():
         for key, value in payload.items():
             if "dir" not in key.lower():
                 continue
-            try:
-                return float(value)
-            except (ValueError, TypeError):
-                return CARDINAL_DIRECTIONS.get(str(value).strip().upper())
+            label = str(value).strip().upper() if value is not None else ""
+            if label in CARDINAL_DIRECTIONS:
+                return CARDINAL_DIRECTIONS[label]
+            parsed = parse_float(value)
+            if parsed is not None:
+                return float(parsed) % 360
         return None
 
     wind_speed_kph = find_val(["wind_speed", "wind", "viento", "vel", "speed"], exclude=("dir", "gust", "rafaga", "ráfaga", "max"))
-    wind_gust_kph = find_val(["gust", "rafaga", "ráfaga", "max"])
+    wind_gust_kph = find_val(
+        ["gust", "rafaga", "ráfaga", "windmax", "maxwind", "wind_max", "max_wind", "velmax", "vel_max"],
+        exclude=("temp", "hum", "press", "baro", "dir"),
+    )
     return {
         "wind_speed": round(wind_speed_kph / 1.852, 1) if wind_speed_kph is not None else None,
         "wind_gust": round(wind_gust_kph / 1.852, 1) if wind_gust_kph is not None else None,
         "wind_dir": find_direction(),
         "temp": find_val(["temp", "temperatura"]),
-        "pressure": find_val(["press", "presion", "presión", "baro", "hpa"])
+        "pressure": find_val(["press", "presion", "presión", "baro", "hpa", "qnh"])
     }
 
 def main():
