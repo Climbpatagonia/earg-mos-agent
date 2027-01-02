@@ -39,12 +39,12 @@ def build_observed_direction_history(observations):
 
     observations = observations.copy()
     observations["timestamp_utc"] = pd.to_datetime(
-        observations["timestamp_utc"], utc=True, errors="coerce"
+        observations["timestamp_utc"], format="mixed", utc=True, errors="coerce"
     )
     observations["wind_dir"] = pd.to_numeric(observations["wind_dir"], errors="coerce")
     if "raw_time_utc" in observations.columns:
         observations["raw_time_utc"] = pd.to_datetime(
-            observations["raw_time_utc"], utc=True, errors="coerce"
+            observations["raw_time_utc"], format="mixed", utc=True, errors="coerce"
         )
     else:
         observations["raw_time_utc"] = observations["timestamp_utc"]
