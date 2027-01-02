@@ -23,7 +23,7 @@ def merge_observations(existing, new):
         return combined
 
     combined["_capture_sort"] = pd.to_datetime(
-        combined["raw_time_utc"], utc=True, errors="coerce"
+        combined["raw_time_utc"], format="mixed", utc=True, errors="coerce"
     )
     combined = combined.sort_values("_capture_sort", kind="stable")
     combined = combined.drop_duplicates(subset=["raw_time_utc"], keep="last")
@@ -41,7 +41,7 @@ def merge_hour_snapshots(existing, observations):
             return pd.DataFrame(columns=[*observations.columns, "_local_hour"])
         prepared = frame.copy()
         prepared["raw_time_utc"] = pd.to_datetime(
-            prepared["raw_time_utc"], utc=True, errors="coerce"
+            prepared["raw_time_utc"], format="mixed", utc=True, errors="coerce"
         )
         prepared["wind_dir"] = pd.to_numeric(prepared["wind_dir"], errors="coerce")
         prepared = prepared.dropna(subset=["raw_time_utc", "wind_dir"])
@@ -64,10 +64,10 @@ def merge_hour_snapshots(existing, observations):
     combined = combined.sort_values("raw_time_utc", kind="stable")
     combined = combined.drop(columns=["_local_hour"])
     combined["raw_time_utc"] = pd.to_datetime(
-        combined["raw_time_utc"], utc=True, errors="coerce"
+        combined["raw_time_utc"], format="mixed", utc=True, errors="coerce"
     )
-    combined["raw_time_utc"] = combined["raw_time_utc"].dt.strftime(
-        "%Y-%m-%dT%H:%M:%S.%f%z"
+    combined["raw_time_utc"] = combined["raw_time_utc"].map(
+        lambda timestamp: timestamp.isoformat()
     )
     return combined.reset_index(drop=True)
 

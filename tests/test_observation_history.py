@@ -42,6 +42,23 @@ class ObservationHistoryTests(unittest.TestCase):
         self.assertEqual(len(snapshots), 1)
         self.assertEqual(snapshots.iloc[0]["wind_dir"], 225)
 
+    def test_snapshot_parser_keeps_new_iso_timestamp_after_legacy_offset_format(self):
+        fixed_snapshot = pd.DataFrame([{
+            "timestamp_utc": "2027-01-02T04:00:00+00:00",
+            "raw_time_utc": "2027-01-02T03:58:22.330734+0000",
+            "wind_dir": 225,
+        }])
+        new_capture = pd.DataFrame([{
+            "timestamp_utc": "2027-01-02T04:00:00+00:00",
+            "raw_time_utc": "2027-01-02T04:15:00+00:00",
+            "wind_dir": 270,
+        }])
+
+        snapshots = merge_hour_snapshots(fixed_snapshot, new_capture)
+
+        self.assertEqual(len(snapshots), 2)
+        self.assertIn("2027-01-02T04:15:00+00:00", snapshots["raw_time_utc"].tolist())
+
     def test_first_capture_initializes_empty_snapshot_file(self):
         capture = pd.DataFrame([{
             "timestamp_utc": "2027-01-02T04:00:00+00:00",
@@ -106,6 +123,31 @@ class ObservationHistoryTests(unittest.TestCase):
         self.assertEqual(
             history[pd.Timestamp("2027-01-02T02:00:00+00:00")],
             [{"time_utc": "2027-01-02T02:04:00+00:00", "degrees": 270.0}],
+        )
+
+    def test_direction_history_parses_mixed_timestamp_formats(self):
+        observations = pd.DataFrame([
+            {
+                "timestamp_utc": "2027-01-02T04:00:00+00:00",
+                "raw_time_utc": "2027-01-02T03:58:22.330734+0000",
+                "wind_dir": 225,
+            },
+            {
+                "timestamp_utc": "2027-01-02T04:00:00+00:00",
+                "raw_time_utc": "2027-01-02T04:15:00+00:00",
+                "wind_dir": 270,
+            },
+        ])
+
+        history = build_observed_direction_history(observations)
+
+        self.assertEqual(
+            history[pd.Timestamp("2027-01-02T03:00:00+00:00")],
+            [{"time_utc": "2027-01-02T03:58:22.330734+00:00", "degrees": 225.0}],
+        )
+        self.assertEqual(
+            history[pd.Timestamp("2027-01-02T04:00:00+00:00")],
+            [{"time_utc": "2027-01-02T04:15:00+00:00", "degrees": 270.0}],
         )
 
     def test_merge_replaces_same_capture_but_keeps_distinct_samples(self):
