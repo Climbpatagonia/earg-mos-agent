@@ -86,7 +86,7 @@
       </thead>
       <tbody id="tbody"></tbody>
     </table>
-    <p class="meta">La flecha verde muestra la primera dirección registrada por EARG desde el inicio de la hora siguiente; cada fila conserva su lectura. La fila resaltada corresponde a la hora actual de Río Grande.</p>
+    <p class="meta">La flecha verde muestra la primera dirección registrada por EARG desde el inicio de esa hora; cada fila conserva su lectura. La fila resaltada corresponde a la hora actual de Río Grande.</p>
   </div>
 
   <script>
@@ -113,10 +113,10 @@
       if (!direction) return;
       const history = readLiveDirectionHistory();
       const capturedAt = new Date();
-      const captureHour = capturedAt.toISOString().slice(0, 13);
+      const captureHour = localHourKey(capturedAt);
       if (history.some(observation =>
         observation.capturedAt
-        && new Date(observation.capturedAt).toISOString().slice(0, 13) === captureHour
+        && localHourKey(new Date(observation.capturedAt)) === captureHour
       )) return;
       history.push({
         capturedAt: capturedAt.toISOString(),
@@ -179,13 +179,6 @@
         .join('-');
     }
 
-    function directionHistoryHourKey(capturedAt) {
-      const hour = new Date(capturedAt);
-      hour.setUTCMinutes(0, 0, 0);
-      hour.setUTCHours(hour.getUTCHours() - 1);
-      return localHourKey(hour);
-    }
-
     function appendDirectionHistory(cell, row) {
       const history = Array.isArray(row.observed_direction_history)
         ? row.observed_direction_history
@@ -206,13 +199,13 @@
         if (!observation.capturedAt) continue;
         const capturedAt = new Date(observation.capturedAt);
         if (!Number.isFinite(capturedAt.getTime())) continue;
-        const captureHour = capturedAt.toISOString().slice(0, 13);
+        const captureHour = localHourKey(capturedAt);
         if (!localObservationsByHour.has(captureHour)) {
           localObservationsByHour.set(captureHour, observation);
         }
       }
       const localEntries = entries.length ? [] : [...localObservationsByHour.values()]
-        .filter(observation => directionHistoryHourKey(observation.capturedAt) === rowHourKey)
+        .filter(observation => localHourKey(new Date(observation.capturedAt)) === rowHourKey)
         .map(observation => ({
           direction: stationDirection(observation.degrees),
           time: new Date(observation.capturedAt).toLocaleTimeString('es-AR', {
