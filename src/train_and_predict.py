@@ -8,6 +8,7 @@ from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error
 
 REAL_FILE = "data/real_earg.csv"
+SNAPSHOT_FILE = "data/direction_snapshots.csv"
 HIST_FILE = "data/forecasts_history.csv"
 LATEST_FILE = "data/latest_models.csv"
 OUTPUT_JSON = "data/pronostico_personalizado.json"
@@ -175,8 +176,9 @@ def main():
     df_latest["earg_predicted_dir_deg"] = np.round((np.rad2deg(np.arctan2(sin_mean, cos_mean)) + 360) % 360).astype(int)
 
     observed_direction_history = {}
-    if os.path.exists(REAL_FILE):
-        df_observations = pd.read_csv(REAL_FILE)
+    observation_file = SNAPSHOT_FILE if os.path.exists(SNAPSHOT_FILE) else REAL_FILE
+    if os.path.exists(observation_file):
+        df_observations = pd.read_csv(observation_file)
         observed_direction_history = build_observed_direction_history(df_observations)
 
     # Exportar JSON limpio para consumir desde cualquier app o web

@@ -91,7 +91,6 @@
 
   <script>
     const STATION_PROXY_URL = 'https://earg-weather-proxy.onrender.com/weather-view';
-    const LIVE_DIRECTION_HISTORY_KEY = 'earg-live-direction-history-v1';
     const KPH_PER_KNOT = 1.852;
     const STATION_DIRECTIONS = {
       N: 0, NNE: 22.5, NE: 45, ENE: 67.5,
@@ -99,31 +98,6 @@
       S: 180, SSO: 202.5, SO: 225, OSO: 247.5,
       O: 270, ONO: 292.5, NO: 315, NNO: 337.5
     };
-
-    function readLiveDirectionHistory() {
-      try {
-        const parsed = JSON.parse(localStorage.getItem(LIVE_DIRECTION_HISTORY_KEY) || '[]');
-        return Array.isArray(parsed) ? parsed : [];
-      } catch (_) {
-        return [];
-      }
-    }
-
-    function saveLiveDirectionObservation(direction) {
-      if (!direction) return;
-      const history = readLiveDirectionHistory();
-      const capturedAt = new Date();
-      const captureHour = localHourKey(capturedAt);
-      if (history.some(observation =>
-        observation.capturedAt
-        && localHourKey(new Date(observation.capturedAt)) === captureHour
-      )) return;
-      history.push({
-        capturedAt: capturedAt.toISOString(),
-        degrees: direction.degrees
-      });
-      localStorage.setItem(LIVE_DIRECTION_HISTORY_KEY, JSON.stringify(history));
-    }
 
     function cardinalDirection(degrees) {
       const normalized = ((Number(degrees) % 360) + 360) % 360;
@@ -193,29 +167,6 @@
           : ''
       })).filter(entry => entry.direction);
 
-      const rowHourKey = localHourKey(new Date(row.time_utc));
-      const localObservationsByHour = new Map();
-      for (const observation of readLiveDirectionHistory()) {
-        if (!observation.capturedAt) continue;
-        const capturedAt = new Date(observation.capturedAt);
-        if (!Number.isFinite(capturedAt.getTime())) continue;
-        const captureHour = localHourKey(capturedAt);
-        if (!localObservationsByHour.has(captureHour)) {
-          localObservationsByHour.set(captureHour, observation);
-        }
-      }
-      const localEntries = entries.length ? [] : [...localObservationsByHour.values()]
-        .filter(observation => localHourKey(new Date(observation.capturedAt)) === rowHourKey)
-        .map(observation => ({
-          direction: stationDirection(observation.degrees),
-          time: new Date(observation.capturedAt).toLocaleTimeString('es-AR', {
-            timeZone: 'America/Argentina/Ushuaia', hour: '2-digit', minute: '2-digit',
-            hourCycle: 'h23'
-          })
-        }))
-        .filter(entry => entry.direction);
-      entries.push(...localEntries);
-
       if (!entries.length) {
         const observedDirection = stationDirection(row.observed_dir_deg);
         if (observedDirection) entries.push({ direction: observedDirection, time: '' });
@@ -256,7 +207,6 @@
         const feelsLike = stationNumber(observation.feelsLike);
         const pressure = stationNumber(observation.pressure);
         liveDirection = stationDirection(observation.windDirection);
-        saveLiveDirectionObservation(liveDirection);
         refreshCurrentDirection();
 
         const card = document.createElement('div');

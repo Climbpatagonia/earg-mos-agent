@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 PROXY_URL = "https://earg-weather-proxy.onrender.com/weather-view"
 DATA_FILE = "data/real_earg.csv"
+SNAPSHOT_FILE = "data/direction_snapshots.csv"
 CARDINAL_DIRECTIONS = {
     "N": 0, "NNE": 22.5, "NE": 45, "ENE": 67.5,
     "E": 90, "ESE": 112.5, "SE": 135, "SSE": 157.5,
@@ -26,6 +27,32 @@ def merge_observations(existing, new):
     combined = combined.sort_values("_capture_sort", kind="stable")
     combined = combined.drop_duplicates(subset=["raw_time_utc"], keep="last")
     combined = combined.drop(columns=["_capture_sort"])
+    return combined.reset_index(drop=True)
+
+
+def merge_hour_snapshots(existing, observations):
+    combined = pd.concat([existing, observations], ignore_index=True)
+    required = {"raw_time_utc", "wind_dir"}
+    if not required.issubset(combined.columns):
+        return combined
+
+    combined["raw_time_utc"] = pd.to_datetime(
+        combined["raw_time_utc"], utc=True, errors="coerce"
+    )
+    combined["wind_dir"] = pd.to_numeric(combined["wind_dir"], errors="coerce")
+    combined = combined.dropna(subset=["raw_time_utc", "wind_dir"])
+    combined["_local_hour"] = (
+        combined["raw_time_utc"]
+        .dt.tz_convert("America/Argentina/Ushuaia")
+        .dt.floor("h")
+        .astype(str)
+    )
+    combined = combined.sort_values("raw_time_utc", kind="stable")
+    combined = combined.drop_duplicates(subset=["_local_hour"], keep="first")
+    combined = combined.drop(columns=["_local_hour"])
+    combined["raw_time_utc"] = combined["raw_time_utc"].dt.strftime(
+        "%Y-%m-%dT%H:%M:%S.%f%z"
+    )
     return combined.reset_index(drop=True)
 
 
@@ -101,6 +128,13 @@ def main():
         df = df_new
 
     df.to_csv(DATA_FILE, index=False)
+
+    if os.path.exists(SNAPSHOT_FILE):
+        snapshots = pd.read_csv(SNAPSHOT_FILE)
+    else:
+        snapshots = pd.DataFrame()
+    snapshots = merge_hour_snapshots(snapshots, df)
+    snapshots.to_csv(SNAPSHOT_FILE, index=False)
     print(f"Guardado real EARG ({aligned_ts}): {metrics}")
 
 if __name__ == "__main__":
