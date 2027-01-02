@@ -314,7 +314,7 @@
     async function loadForecast() {
       const status = document.getElementById('status');
       try {
-        const response = await fetch('pronostico.json', { cache: 'no-store' });
+        const response = await fetch(`pronostico.json?v=${Date.now()}`, { cache: 'no-store' });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const data = await response.json();
         if (!Array.isArray(data.forecast)) throw new Error('Formato de pronóstico inválido');

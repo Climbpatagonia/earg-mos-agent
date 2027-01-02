@@ -52,7 +52,8 @@ def build_observed_direction_history(observations):
 
     history = {}
     for row in observations.itertuples(index=False):
-        history_hour = row.raw_time_utc.floor("h")
+        local_capture = row.raw_time_utc.tz_convert("America/Argentina/Ushuaia")
+        history_hour = local_capture.floor("h").tz_convert("UTC")
         if history_hour not in history:
             history[history_hour] = [{
                 "time_utc": row.raw_time_utc.isoformat(),
