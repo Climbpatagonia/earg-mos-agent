@@ -21,10 +21,51 @@ def add_cyclical_features(df):
     df["hour_sin"] = np.sin(2 * np.pi * dt.dt.hour / 24.0)
     df["hour_cos"] = np.cos(2 * np.pi * dt.dt.hour / 24.0)
     for m in MODELS:
-        rad = np.deg2rad(df[f"{m}_dir"].fillna(0))
+        rad = np.deg2rad(pd.to_numeric(df[f"{m}_dir"], errors="coerce"))
         df[f"{m}_dir_sin"] = np.sin(rad)
         df[f"{m}_dir_cos"] = np.cos(rad)
     return df
+
+def add_lead_hours(df):
+    valid = pd.to_datetime(df["valid_time_utc"], utc=True)
+    run = pd.to_datetime(df["run_time_utc"], utc=True)
+    df["lead_hours"] = ((valid - run).dt.total_seconds() / 3600).clip(lower=0)
+    return df
+
+
+def new_forest():
+    return RandomForestRegressor(n_estimators=150, max_depth=8, random_state=42)
+
+
+def validate_forest(train_df, feature_cols):
+    """Prueba el bosque en el 25% de horas más recientes, sin usarlas para entrenar."""
+    hours = np.sort(train_df["timestamp_utc"].unique())
+    cut = hours[int(len(hours) * 0.75)]
+    past = train_df[train_df["timestamp_utc"] < cut]
+    recent = train_df[train_df["timestamp_utc"] >= cut]
+    wind_cols = [f"{m}_wind" for m in MODELS]
+    bias = past[wind_cols].sub(past["wind_speed"], axis=0).mean()
+    predictions = {
+        "random_forest": new_forest().fit(past[feature_cols], past["wind_speed"]).predict(recent[feature_cols]),
+        "ensemble": recent[wind_cols].mean(axis=1),
+        "ensemble_corregido": (recent[wind_cols] - bias).clip(lower=0).mean(axis=1),
+    }
+    return {
+        name: round(float(mean_absolute_error(recent["wind_speed"], values)), 2)
+        for name, values in predictions.items()
+    }
+
+
+def clean_json(value):
+    """Convierte NaN en null para que el navegador pueda leer el JSON."""
+    if isinstance(value, dict):
+        return {k: clean_json(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [clean_json(v) for v in value]
+    if isinstance(value, float) and not np.isfinite(value):
+        return None
+    return value
+
 
 def circular_direction_difference(forecast_deg, observed_deg):
     if pd.isna(forecast_deg) or pd.isna(observed_deg):
@@ -86,6 +127,7 @@ def main():
     model_biases = {}
     calibration_samples = 0
     mode = "warming_up_ensemble"
+    validation = None
 
     # Si tenemos datos reales e historial, evaluamos y entrenamos
     if os.path.exists(REAL_FILE) and os.path.exists(HIST_FILE):
@@ -100,6 +142,12 @@ def main():
         df_hist["run_time_utc"] = pd.to_datetime(df_hist["run_time_utc"], utc=True)
         df_hist["valid_time_utc"] = pd.to_datetime(df_hist["valid_time_utc"], utc=True)
         df_hist = df_hist[df_hist["run_time_utc"] <= df_hist["valid_time_utc"]]
+        df_leads = add_lead_hours(df_hist.copy())
+        # Una muestra por hora y por día de anticipación (0-24, 24-48, 48-72 h)
+        df_leads["lead_day"] = df_leads["lead_hours"] // 24
+        df_leads = df_leads.sort_values("run_time_utc").drop_duplicates(
+            subset=["valid_time_utc", "lead_day"], keep="last"
+        )
         df_hist = df_hist.sort_values("run_time_utc").drop_duplicates(subset=["valid_time_utc"], keep="last")
         merged = pd.merge(
             df_real,
@@ -137,25 +185,32 @@ def main():
                     "samples": int(len(valid))
                 }
 
-        # Entrenamiento de Machine Learning si hay suficientes muestras
-        train_df = merged.dropna(subset=feature_cols + ["wind_speed"])
-        if len(train_df) >= MIN_SAMPLES_TO_TRAIN:
-            X_train = train_df[feature_cols]
-            X_pred = df_latest[feature_cols].fillna(df_latest[feature_cols].mean())
+        # Machine Learning: solo si hay horas suficientes y supera a los promedios
+        train_df = add_cyclical_features(pd.merge(
+            df_real, df_leads, left_on="timestamp_utc", right_on="valid_time_utc", how="inner"
+        ))
+        ml_features = feature_cols + ["lead_hours"]
+        train_df = train_df.dropna(subset=ml_features + ["wind_speed"])
+        if train_df["timestamp_utc"].nunique() >= MIN_SAMPLES_TO_TRAIN:
+            validation = validate_forest(train_df, ml_features)
+            forest_wins = validation["random_forest"] < min(
+                validation["ensemble"], validation["ensemble_corregido"]
+            )
+            if forest_wins:
+                df_latest = add_lead_hours(df_latest)
+                X_pred = df_latest[ml_features].fillna(df_latest[ml_features].mean()).fillna(0)
 
-            rf_wind = RandomForestRegressor(n_estimators=150, max_depth=8, random_state=42)
-            rf_wind.fit(X_train, train_df["wind_speed"])
-            df_latest["earg_predicted_wind_kn"] = np.round(rf_wind.predict(X_pred), 1)
+                rf_wind = new_forest().fit(train_df[ml_features], train_df["wind_speed"])
+                df_latest["earg_predicted_wind_kn"] = np.round(rf_wind.predict(X_pred), 1)
 
-            if train_df["wind_gust"].notna().sum() >= MIN_SAMPLES_TO_TRAIN:
                 gust_df = train_df.dropna(subset=["wind_gust"])
-                rf_gust = RandomForestRegressor(n_estimators=150, max_depth=8, random_state=42)
-                rf_gust.fit(gust_df[feature_cols], gust_df["wind_gust"])
-                df_latest["earg_predicted_gust_kn"] = np.round(rf_gust.predict(X_pred), 1)
-            else:
-                df_latest["earg_predicted_gust_kn"] = np.round(df_latest[[f"{m}_gust" for m in MODELS]].mean(axis=1), 1)
+                if gust_df["timestamp_utc"].nunique() >= MIN_SAMPLES_TO_TRAIN:
+                    rf_gust = new_forest().fit(gust_df[ml_features], gust_df["wind_gust"])
+                    df_latest["earg_predicted_gust_kn"] = np.round(rf_gust.predict(X_pred), 1)
+                else:
+                    df_latest["earg_predicted_gust_kn"] = np.round(df_latest[[f"{m}_gust" for m in MODELS]].mean(axis=1), 1)
 
-            mode = "ml_mos_active"
+                mode = "ml_mos_active"
 
     # Modo inicial mientras junta las primeras 48h de datos
     if mode == "warming_up_ensemble":
@@ -173,7 +228,7 @@ def main():
     # Dirección circular promedio
     sin_mean = df_latest[[f"{m}_dir_sin" for m in MODELS]].mean(axis=1)
     cos_mean = df_latest[[f"{m}_dir_cos" for m in MODELS]].mean(axis=1)
-    df_latest["earg_predicted_dir_deg"] = np.round((np.rad2deg(np.arctan2(sin_mean, cos_mean)) + 360) % 360).astype(int)
+    df_latest["earg_predicted_dir_deg"] = np.round((np.rad2deg(np.arctan2(sin_mean, cos_mean)) + 360) % 360)
 
     observed_direction_history = {}
     observation_file = SNAPSHOT_FILE if os.path.exists(SNAPSHOT_FILE) else REAL_FILE
@@ -183,7 +238,8 @@ def main():
 
     # Exportar JSON limpio para consumir desde cualquier app o web
     forecast_list = []
-    for _, r in df_latest.iterrows():
+    # Se omiten las horas sin ningún dato de viento
+    for _, r in df_latest.dropna(subset=["earg_predicted_wind_kn"]).iterrows():
         valid_time = pd.to_datetime(r["valid_time_utc"], utc=True)
         direction_history = observed_direction_history.get(valid_time, [])
         observed_dir = direction_history[-1]["degrees"] if direction_history else None
@@ -198,7 +254,7 @@ def main():
             "wind_kn": float(r["earg_predicted_wind_kn"]),
             "trend_wind_kn": float(r["trend_wind_kn"]),
             "gust_kn": float(r["earg_predicted_gust_kn"]),
-            "dir_deg": int(r["earg_predicted_dir_deg"]),
+            "dir_deg": None if pd.isna(r["earg_predicted_dir_deg"]) else int(r["earg_predicted_dir_deg"]),
             "observed_dir_deg": observed_dir,
             "observed_direction_history": direction_history,
             "direction_deviation_deg": circular_direction_difference(
@@ -220,6 +276,7 @@ def main():
         "station": "EARG - Río Grande (-53.772, -67.702)",
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "agent_mode": mode,
+        "validation_mae_kn": validation,
         "model_accuracy_ranking": model_scores,
         "trend_calibration": {
             "status": (
@@ -237,7 +294,7 @@ def main():
     }
 
     with open(OUTPUT_JSON, "w", encoding="utf-8") as f:
-        json.dump(output, f, indent=2, ensure_ascii=False)
+        json.dump(clean_json(output), f, indent=2, ensure_ascii=False, allow_nan=False)
 
     print(f"Pronóstico generado en modo: {mode}")
 

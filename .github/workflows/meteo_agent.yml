@@ -7,6 +7,10 @@ on:
     - cron: '2-59/5 * * * *'
   workflow_dispatch: # Permite ejecutarlo manualmente con un clic desde GitHub
 
+concurrency:
+  group: earg-mos-agent
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
@@ -28,13 +32,9 @@ jobs:
       - name: 1. Capturar medición real desde EARG Proxy
         run: python src/collect_real.py
 
-      - name: 2. Descargar modelos (cada 3 horas o si no existe archivo)
-        run: |
-          MINUTE=$(date -u +%M)
-          HOUR=$(date -u +%H)
-          if [ ! -f data/latest_models.csv ] || ! grep -q '^run_time_utc,.*ecmwf_ifs_wind' data/latest_models.csv || ([ $((10#$HOUR % 3)) -eq 0 ] && [ $((10#$MINUTE)) -lt 30 ]); then
-            python src/collect_models.py
-          fi
+      - name: 2. Descargar modelos
+        run: python src/collect_models.py
+
       - name: 3. Evaluar modelos, entrenar agente y generar pronóstico
         run: |
           python src/train_and_predict.py
@@ -45,6 +45,6 @@ jobs:
           git config --local user.email "action@github.com"
           git config --local user.name "EARG Weather Agent"
           git add data/ index.html manifest.webmanifest sw.js icon.svg icon-192.png icon-512.png pronostico.json pronostico.png
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Update EARG data, MOS forecast & chart" && git push)
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update EARG data, MOS forecast & chart" && git pull --rebase && git push)
 
      

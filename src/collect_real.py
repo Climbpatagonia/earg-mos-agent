@@ -127,10 +127,10 @@ def extract_metrics(payload):
                 payload = payload[key]
                 break
 
-    def find_val(candidates):
+    def find_val(candidates, exclude=()):
         for k, v in payload.items():
             kl = k.lower()
-            if any(c in kl for c in candidates):
+            if any(c in kl for c in candidates) and not any(x in kl for x in exclude):
                 try:
                     # Limpia unidades si vienen como string (ej. "18.5 kt" o "12.3 °C")
                     if isinstance(v, str):
@@ -152,7 +152,7 @@ def extract_metrics(payload):
                 return CARDINAL_DIRECTIONS.get(str(value).strip().upper())
         return None
 
-    wind_speed_kph = find_val(["wind_speed", "wind", "viento", "vel", "speed"])
+    wind_speed_kph = find_val(["wind_speed", "wind", "viento", "vel", "speed"], exclude=("dir", "gust", "rafaga", "ráfaga", "max"))
     wind_gust_kph = find_val(["gust", "rafaga", "ráfaga", "max"])
     return {
         "wind_speed": round(wind_speed_kph / 1.852, 1) if wind_speed_kph is not None else None,

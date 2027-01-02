@@ -52,12 +52,18 @@ def main():
     df_latest = pd.DataFrame(rows)
     df_latest.to_csv(LATEST_FILE, index=False)
 
-    # Guardamos solo el pronóstico de las próximas 24h en el historial para evitar archivos gigantes
-    df_short = df_latest.head(24).copy()
+    # Historial: las próximas 72 h desde la corrida, para aprender a cada anticipación
+    valid = pd.to_datetime(df_latest["valid_time_utc"], utc=True)
+    df_short = df_latest[valid >= pd.Timestamp(run_time)].head(72).copy()
     if os.path.exists(FORECAST_FILE):
         df_hist = pd.read_csv(FORECAST_FILE)
         df_hist = pd.concat([df_hist, df_short], ignore_index=True)
-        df_hist = df_hist.drop_duplicates(subset=["run_time_utc", "valid_time_utc"], keep="last")
+        # Máximo una fila por hora y día de anticipación, para acotar el tamaño
+        lead = pd.to_datetime(df_hist["valid_time_utc"], utc=True) - pd.to_datetime(df_hist["run_time_utc"], utc=True)
+        df_hist = df_hist.assign(lead_day=lead.dt.total_seconds() // 86400)
+        df_hist = df_hist.sort_values("run_time_utc", kind="stable").drop_duplicates(
+            subset=["valid_time_utc", "lead_day"], keep="last"
+        ).drop(columns="lead_day")
     else:
         df_hist = df_short
 
