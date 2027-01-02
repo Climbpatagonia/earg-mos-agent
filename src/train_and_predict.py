@@ -52,10 +52,12 @@ def build_observed_direction_history(observations):
 
     history = {}
     for row in observations.itertuples(index=False):
-        history.setdefault(row.timestamp_utc, []).append({
-            "time_utc": row.raw_time_utc.isoformat(),
-            "degrees": round(float(row.wind_dir), 1)
-        })
+        history_hour = row.raw_time_utc.floor("h") - pd.Timedelta(hours=1)
+        if history_hour not in history:
+            history[history_hour] = [{
+                "time_utc": row.raw_time_utc.isoformat(),
+                "degrees": round(float(row.wind_dir), 1)
+            }]
     return history
 
 

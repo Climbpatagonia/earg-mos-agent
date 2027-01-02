@@ -86,11 +86,12 @@
       </thead>
       <tbody id="tbody"></tbody>
     </table>
-    <p class="meta">La flecha verde muestra la dirección medida por EARG para esa hora. La fila resaltada corresponde a la hora actual de Río Grande.</p>
+    <p class="meta">La flecha verde muestra la primera dirección registrada por EARG desde el inicio de la hora siguiente; cada fila conserva su lectura. La fila resaltada corresponde a la hora actual de Río Grande.</p>
   </div>
 
   <script>
     const STATION_PROXY_URL = 'https://earg-weather-proxy.onrender.com/weather-view';
+    const LIVE_DIRECTION_HISTORY_KEY = 'earg-live-direction-history-v1';
     const KPH_PER_KNOT = 1.852;
     const STATION_DIRECTIONS = {
       N: 0, NNE: 22.5, NE: 45, ENE: 67.5,
@@ -98,6 +99,31 @@
       S: 180, SSO: 202.5, SO: 225, OSO: 247.5,
       O: 270, ONO: 292.5, NO: 315, NNO: 337.5
     };
+
+    function readLiveDirectionHistory() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(LIVE_DIRECTION_HISTORY_KEY) || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function saveLiveDirectionObservation(direction) {
+      if (!direction) return;
+      const history = readLiveDirectionHistory();
+      const capturedAt = new Date();
+      const captureHour = capturedAt.toISOString().slice(0, 13);
+      if (history.some(observation =>
+        observation.capturedAt
+        && new Date(observation.capturedAt).toISOString().slice(0, 13) === captureHour
+      )) return;
+      history.push({
+        capturedAt: capturedAt.toISOString(),
+        degrees: direction.degrees
+      });
+      localStorage.setItem(LIVE_DIRECTION_HISTORY_KEY, JSON.stringify(history));
+    }
 
     function cardinalDirection(degrees) {
       const normalized = ((Number(degrees) % 360) + 360) % 360;
@@ -153,7 +179,14 @@
         .join('-');
     }
 
-    function appendDirectionHistory(cell, row, isCurrentHour) {
+    function directionHistoryHourKey(capturedAt) {
+      const hour = new Date(capturedAt);
+      hour.setUTCMinutes(0, 0, 0);
+      hour.setUTCHours(hour.getUTCHours() - 1);
+      return localHourKey(hour);
+    }
+
+    function appendDirectionHistory(cell, row) {
       const history = Array.isArray(row.observed_direction_history)
         ? row.observed_direction_history
         : [];
@@ -167,12 +200,32 @@
           : ''
       })).filter(entry => entry.direction);
 
+      const rowHourKey = localHourKey(new Date(row.time_utc));
+      const localObservationsByHour = new Map();
+      for (const observation of readLiveDirectionHistory()) {
+        if (!observation.capturedAt) continue;
+        const capturedAt = new Date(observation.capturedAt);
+        if (!Number.isFinite(capturedAt.getTime())) continue;
+        const captureHour = capturedAt.toISOString().slice(0, 13);
+        if (!localObservationsByHour.has(captureHour)) {
+          localObservationsByHour.set(captureHour, observation);
+        }
+      }
+      const localEntries = entries.length ? [] : [...localObservationsByHour.values()]
+        .filter(observation => directionHistoryHourKey(observation.capturedAt) === rowHourKey)
+        .map(observation => ({
+          direction: stationDirection(observation.degrees),
+          time: new Date(observation.capturedAt).toLocaleTimeString('es-AR', {
+            timeZone: 'America/Argentina/Ushuaia', hour: '2-digit', minute: '2-digit',
+            hourCycle: 'h23'
+          })
+        }))
+        .filter(entry => entry.direction);
+      entries.push(...localEntries);
+
       if (!entries.length) {
         const observedDirection = stationDirection(row.observed_dir_deg);
         if (observedDirection) entries.push({ direction: observedDirection, time: '' });
-      }
-      if (isCurrentHour && liveDirection) {
-        entries.push({ direction: liveDirection, time: 'ahora' });
       }
 
       if (!entries.length) {
@@ -210,6 +263,7 @@
         const feelsLike = stationNumber(observation.feelsLike);
         const pressure = stationNumber(observation.pressure);
         liveDirection = stationDirection(observation.windDirection);
+        saveLiveDirectionObservation(liveDirection);
         refreshCurrentDirection();
 
         const card = document.createElement('div');
@@ -363,7 +417,7 @@
           for (const [index, row] of forecastRows.entries()) {
             const isCurrentHour = localHourKey(new Date(row.time_utc)) === currentHour;
             rows[index].classList.toggle('current-hour', isCurrentHour);
-            appendDirectionHistory(rows[index].cells[2], row, isCurrentHour);
+            appendDirectionHistory(rows[index].cells[2], row);
           }
         };
         refreshCurrentDirection = highlightCurrentHour;
