@@ -7,6 +7,36 @@ from src.train_and_predict import build_observed_direction_history
 
 
 class ObservationHistoryTests(unittest.TestCase):
+    def test_direction_history_uses_rio_grande_local_hour(self):
+        observations = pd.DataFrame([
+            {
+                "timestamp_utc": "2027-01-02T02:00:00+00:00",
+                "raw_time_utc": "2027-01-02T02:10:52+00:00",
+                "wind_dir": 225,
+            },
+            {
+                "timestamp_utc": "2027-01-02T01:00:00+00:00",
+                "raw_time_utc": "2027-01-02T00:52:21+00:00",
+                "wind_dir": 247.5,
+            },
+            {
+                "timestamp_utc": "2027-01-02T02:00:00+00:00",
+                "raw_time_utc": "2027-01-02T02:04:00+00:00",
+                "wind_dir": 270,
+            },
+        ])
+
+        history = build_observed_direction_history(observations)
+
+        self.assertEqual(
+            history[pd.Timestamp("2027-01-02T00:00:00+00:00")],
+            [{"time_utc": "2027-01-02T00:52:21+00:00", "degrees": 247.5}],
+        )
+        self.assertEqual(
+            history[pd.Timestamp("2027-01-02T02:00:00+00:00")],
+            [{"time_utc": "2027-01-02T02:04:00+00:00", "degrees": 270.0}],
+        )
+
     def test_merge_replaces_same_capture_but_keeps_distinct_samples(self):
         existing = pd.DataFrame([
             {
