@@ -2,11 +2,58 @@ import unittest
 
 import pandas as pd
 
-from src.collect_real import merge_hour_snapshots, merge_observations
+from datetime import datetime, timezone
+
+from src.collect_real import merge_hour_snapshots, merge_observations, station_capture_time
 from src.train_and_predict import build_observed_direction_history
 
 
 class ObservationHistoryTests(unittest.TestCase):
+    def test_station_time_naive_is_interpreted_as_rio_grande_local(self):
+        captured_at = station_capture_time(
+            {"stationTime": "2027-01-02 01:04:00"},
+            datetime(2027, 1, 2, 4, 10, tzinfo=timezone.utc),
+        )
+
+        self.assertEqual(captured_at.isoformat(), "2027-01-02T04:04:00+00:00")
+
+    def test_station_time_clock_only_uses_current_local_date(self):
+        captured_at = station_capture_time(
+            {"stationTime": "01:04 hs"},
+            datetime(2027, 1, 2, 4, 10, tzinfo=timezone.utc),
+        )
+
+        self.assertEqual(captured_at.isoformat(), "2027-01-02T04:04:00+00:00")
+
+    def test_existing_hour_snapshot_is_immutable_even_if_older_capture_arrives_late(self):
+        fixed_snapshot = pd.DataFrame([{
+            "timestamp_utc": "2027-01-02T04:00:00+00:00",
+            "raw_time_utc": "2027-01-02T04:04:00+00:00",
+            "wind_dir": 225,
+        }])
+        late_backfill = pd.DataFrame([{
+            "timestamp_utc": "2027-01-02T04:00:00+00:00",
+            "raw_time_utc": "2027-01-02T04:01:00+00:00",
+            "wind_dir": 180,
+        }])
+
+        snapshots = merge_hour_snapshots(fixed_snapshot, late_backfill)
+
+        self.assertEqual(len(snapshots), 1)
+        self.assertEqual(snapshots.iloc[0]["wind_dir"], 225)
+
+    def test_first_capture_initializes_empty_snapshot_file(self):
+        capture = pd.DataFrame([{
+            "timestamp_utc": "2027-01-02T04:00:00+00:00",
+            "raw_time_utc": "2027-01-02T04:04:00+00:00",
+            "wind_dir": 225,
+        }])
+
+        snapshots = merge_hour_snapshots(pd.DataFrame(), capture)
+
+        self.assertEqual(len(snapshots), 1)
+        self.assertEqual(snapshots.iloc[0]["wind_dir"], 225)
+
     def test_hour_snapshot_never_replaces_first_fixed_record(self):
         existing = pd.DataFrame([{
             "timestamp_utc": "2027-01-01T22:00:00+00:00",

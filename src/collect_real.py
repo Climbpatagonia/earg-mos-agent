@@ -1,6 +1,7 @@
 
 import os
 import json
+import re
 import requests
 import pandas as pd
 from datetime import datetime, timedelta, timezone
@@ -31,29 +32,90 @@ def merge_observations(existing, new):
 
 
 def merge_hour_snapshots(existing, observations):
-    combined = pd.concat([existing, observations], ignore_index=True)
     required = {"raw_time_utc", "wind_dir"}
-    if not required.issubset(combined.columns):
-        return combined
+    if not required.issubset(observations.columns):
+        return existing
 
+    def prepare(frame):
+        if not required.issubset(frame.columns):
+            return pd.DataFrame(columns=[*observations.columns, "_local_hour"])
+        prepared = frame.copy()
+        prepared["raw_time_utc"] = pd.to_datetime(
+            prepared["raw_time_utc"], utc=True, errors="coerce"
+        )
+        prepared["wind_dir"] = pd.to_numeric(prepared["wind_dir"], errors="coerce")
+        prepared = prepared.dropna(subset=["raw_time_utc", "wind_dir"])
+        prepared["_local_hour"] = (
+            prepared["raw_time_utc"]
+            .dt.tz_convert("America/Argentina/Ushuaia")
+            .dt.floor("h")
+            .astype(str)
+        )
+        return prepared
+
+    fixed = prepare(existing)
+    fixed = fixed.sort_values("raw_time_utc", kind="stable")
+    fixed = fixed.drop_duplicates(subset=["_local_hour"], keep="first")
+    candidates = prepare(observations).sort_values("raw_time_utc", kind="stable")
+    fixed_hours = set(fixed["_local_hour"])
+    candidates = candidates[~candidates["_local_hour"].isin(fixed_hours)]
+    candidates = candidates.drop_duplicates(subset=["_local_hour"], keep="first")
+    combined = pd.concat([fixed, candidates], ignore_index=True)
+    combined = combined.sort_values("raw_time_utc", kind="stable")
+    combined = combined.drop(columns=["_local_hour"])
     combined["raw_time_utc"] = pd.to_datetime(
         combined["raw_time_utc"], utc=True, errors="coerce"
     )
-    combined["wind_dir"] = pd.to_numeric(combined["wind_dir"], errors="coerce")
-    combined = combined.dropna(subset=["raw_time_utc", "wind_dir"])
-    combined["_local_hour"] = (
-        combined["raw_time_utc"]
-        .dt.tz_convert("America/Argentina/Ushuaia")
-        .dt.floor("h")
-        .astype(str)
-    )
-    combined = combined.sort_values("raw_time_utc", kind="stable")
-    combined = combined.drop_duplicates(subset=["_local_hour"], keep="first")
-    combined = combined.drop(columns=["_local_hour"])
     combined["raw_time_utc"] = combined["raw_time_utc"].dt.strftime(
         "%Y-%m-%dT%H:%M:%S.%f%z"
     )
     return combined.reset_index(drop=True)
+
+
+def station_capture_time(payload, now_utc):
+    station_time = None
+    if isinstance(payload, dict):
+        for key, value in payload.items():
+            normalized_key = "".join(char for char in key.lower() if char.isalnum())
+            if normalized_key in {"stationtime", "observationtime"} and value:
+                station_time = value
+                break
+            if isinstance(value, dict):
+                station_time = station_capture_time(value, now_utc)
+                if station_time is not None:
+                    return station_time
+
+    if station_time is None:
+        return None
+
+    local_now = pd.Timestamp(now_utc).tz_convert("America/Argentina/Ushuaia")
+    text = re.sub(r"\s*(?:hs?|h)\.?$", "", str(station_time), flags=re.IGNORECASE).strip()
+    if len(text) <= 8 and ":" in text:
+        parsed_time = pd.to_datetime(text, format="%H:%M:%S", errors="coerce")
+        if pd.isna(parsed_time):
+            parsed_time = pd.to_datetime(text, format="%H:%M", errors="coerce")
+        if pd.isna(parsed_time):
+            raise ValueError(f"No se pudo interpretar stationTime: {station_time}")
+        local_capture = local_now.normalize() + pd.Timedelta(
+            hours=parsed_time.hour,
+            minutes=parsed_time.minute,
+            seconds=parsed_time.second,
+        )
+        if local_capture > local_now + pd.Timedelta(minutes=5):
+            local_capture -= pd.Timedelta(days=1)
+        return local_capture.tz_convert("UTC").to_pydatetime()
+
+    if len(text) >= 10 and text[4:5] == "-" and text[7:8] == "-":
+        parsed = pd.to_datetime(text, errors="coerce")
+    else:
+        parsed = pd.to_datetime(text, dayfirst=True, errors="coerce")
+    if pd.isna(parsed):
+        raise ValueError(f"No se pudo interpretar stationTime: {station_time}")
+    if parsed.tzinfo is None:
+        parsed = parsed.tz_localize("America/Argentina/Ushuaia")
+    else:
+        parsed = parsed.tz_convert("America/Argentina/Ushuaia")
+    return parsed.tz_convert("UTC").to_pydatetime()
 
 
 def extract_metrics(payload):
@@ -108,15 +170,18 @@ def main():
 
     metrics = extract_metrics(raw)
     now_utc = datetime.now(timezone.utc)
+    captured_at = station_capture_time(raw, now_utc)
+    if captured_at is None:
+        raise ValueError("EARG no informó stationTime; no se guarda una hora estimada.")
     # Los modelos entregan datos horarios; alinear cada medición a la hora más cercana.
-    aligned_hour = now_utc.replace(minute=0, second=0, microsecond=0)
-    if now_utc.minute >= 30:
+    aligned_hour = captured_at.replace(minute=0, second=0, microsecond=0)
+    if captured_at.minute >= 30:
         aligned_hour += timedelta(hours=1)
     aligned_ts = aligned_hour.isoformat()
 
     row = {
         "timestamp_utc": aligned_ts,
-        "raw_time_utc": now_utc.isoformat(),
+        "raw_time_utc": captured_at.isoformat(),
         **metrics
     }
 
