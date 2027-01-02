@@ -7,6 +7,36 @@ from src.train_and_predict import build_observed_direction_history
 
 
 class ObservationHistoryTests(unittest.TestCase):
+    def test_merge_replaces_same_capture_but_keeps_distinct_samples(self):
+        existing = pd.DataFrame([
+            {
+                "timestamp_utc": "2027-01-01T10:00:00+00:00",
+                "raw_time_utc": "2027-01-01T09:32:00+00:00",
+                "wind_dir": 90,
+            },
+            {
+                "timestamp_utc": "2027-01-01T10:00:00+00:00",
+                "raw_time_utc": "2027-01-01T10:01:00+00:00",
+                "wind_dir": 135,
+            },
+        ])
+        new = pd.DataFrame([{
+            "timestamp_utc": "2027-01-01T10:00:00+00:00",
+            "raw_time_utc": "2027-01-01T10:01:00+00:00",
+            "wind_dir": 180,
+        }])
+
+        merged = merge_observations(existing, new)
+
+        self.assertEqual(len(merged), 2)
+        self.assertEqual(
+            merged.loc[
+                merged["raw_time_utc"] == "2027-01-01T10:01:00+00:00",
+                "wind_dir",
+            ].iloc[0],
+            180,
+        )
+
     def test_merge_keeps_distinct_samples_aligned_to_same_hour(self):
         existing = pd.DataFrame([{
             "timestamp_utc": "2027-01-01T10:00:00+00:00",

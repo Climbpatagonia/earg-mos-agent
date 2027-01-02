@@ -17,7 +17,16 @@ CARDINAL_DIRECTIONS = {
 
 def merge_observations(existing, new):
     combined = pd.concat([existing, new], ignore_index=True)
-    return combined.drop_duplicates(subset=["raw_time_utc"], keep="last")
+    if "raw_time_utc" not in combined.columns:
+        return combined
+
+    combined["_capture_sort"] = pd.to_datetime(
+        combined["raw_time_utc"], utc=True, errors="coerce"
+    )
+    combined = combined.sort_values("_capture_sort", kind="stable")
+    combined = combined.drop_duplicates(subset=["raw_time_utc"], keep="last")
+    combined = combined.drop(columns=["_capture_sort"])
+    return combined.reset_index(drop=True)
 
 
 def extract_metrics(payload):
