@@ -196,6 +196,24 @@ class ObservationHistoryTests(unittest.TestCase):
 
         self.assertEqual(len(merged), 2)
 
+    def test_merge_deduplicates_mixed_utc_offset_formats(self):
+        existing = pd.DataFrame([{
+            "timestamp_utc": "2027-01-02T04:00:00+00:00",
+            "raw_time_utc": "2027-01-02T04:00:00+0000",
+            "wind_dir": 90,
+        }])
+        new = pd.DataFrame([{
+            "timestamp_utc": "2027-01-02T04:00:00+00:00",
+            "raw_time_utc": "2027-01-02T04:00:00+00:00",
+            "wind_dir": 180,
+        }])
+
+        merged = merge_observations(existing, new)
+
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged.iloc[0]["raw_time_utc"], "2027-01-02T04:00:00+00:00")
+        self.assertEqual(merged.iloc[0]["wind_dir"], 180)
+
     def test_direction_history_keeps_first_capture_in_its_hour(self):
         observations = pd.DataFrame([
             {
