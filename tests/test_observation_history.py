@@ -53,29 +53,34 @@ class ObservationHistoryTests(unittest.TestCase):
 
         self.assertEqual(len(merged), 2)
 
-    def test_direction_history_keeps_samples_in_capture_order(self):
-        timestamp = "2027-01-01T10:00:00+00:00"
+    def test_direction_history_keeps_first_capture_after_each_hour_boundary(self):
         observations = pd.DataFrame([
             {
-                "timestamp_utc": timestamp,
-                "raw_time_utc": "2027-01-01T10:31:00+00:00",
+                "timestamp_utc": "2027-01-01T22:00:00+00:00",
+                "raw_time_utc": "2027-01-01T22:09:00+00:00",
                 "wind_dir": 135,
             },
             {
-                "timestamp_utc": timestamp,
-                "raw_time_utc": "2027-01-01T09:32:00+00:00",
+                "timestamp_utc": "2027-01-01T22:00:00+00:00",
+                "raw_time_utc": "2027-01-01T22:04:00+00:00",
                 "wind_dir": 90,
+            },
+            {
+                "timestamp_utc": "2027-01-01T23:00:00+00:00",
+                "raw_time_utc": "2027-01-01T23:03:00+00:00",
+                "wind_dir": 180,
             },
         ])
 
         history = build_observed_direction_history(observations)
 
         self.assertEqual(
-            history[pd.Timestamp(timestamp)],
-            [
-                {"time_utc": "2027-01-01T09:32:00+00:00", "degrees": 90.0},
-                {"time_utc": "2027-01-01T10:31:00+00:00", "degrees": 135.0},
-            ],
+            history[pd.Timestamp("2027-01-01T21:00:00+00:00")],
+            [{"time_utc": "2027-01-01T22:04:00+00:00", "degrees": 90.0}],
+        )
+        self.assertEqual(
+            history[pd.Timestamp("2027-01-01T22:00:00+00:00")],
+            [{"time_utc": "2027-01-01T23:03:00+00:00", "degrees": 180.0}],
         )
 
 
