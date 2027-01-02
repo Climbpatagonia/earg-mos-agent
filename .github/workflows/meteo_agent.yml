@@ -3,8 +3,8 @@ name: EARG MOS Weather Agent
 
 on:
   schedule:
-    # Captura la estación cada 5 minutos para conservar una muestra al inicio de cada hora.
-    - cron: '*/5 * * * *'
+    # Evita el minuto 00 para reducir demoras del planificador y capturar tras cada hora.
+    - cron: '2-59/5 * * * *'
   workflow_dispatch: # Permite ejecutarlo manualmente con un clic desde GitHub
 
 permissions:
